@@ -20,10 +20,12 @@ description: "Task list template for feature implementation"
 
 ## Path Conventions
 
-- **Single project**: `src/`, `tests/` at repository root
-- **Web app**: `backend/src/`, `frontend/src/`
-- **Mobile**: `api/src/`, `ios/src/` or `android/src/`
-- Paths shown below assume single project - adjust based on plan.md structure
+- **bear (Electron 桌面应用)**: `src/main/`, `src/renderer/`, `src/common/`, `src/backend/`，
+  测试代码位于 `test/unit/` 与 `test/integration/`
+- **Single project（通用）**: `src/`, `tests/` at repository root
+- **Web app（通用）**: `backend/src/`, `frontend/src/`
+- **Mobile（通用）**: `api/src/`, `ios/src/` or `android/src/`
+- 具体路径必须与本特性对应的 `plan.md` 中 “Project Structure” 小节保持一致
 
 <!-- 
   ============================================================================
