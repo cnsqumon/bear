@@ -1,0 +1,111 @@
+'use client';
+
+import { Table, Input, InputNumber, Button, Popconfirm, message } from 'antd';
+import { DeleteOutlined } from '@ant-design/icons';
+import { isValidAmount } from '../lib/utils';
+
+export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete }) {
+  const handleFieldChange = (id, field, value) => {
+    const updated = invoices.map((inv) => {
+      if (inv.id === id) {
+        return { ...inv, [field]: value };
+      }
+      return inv;
+    });
+    onChange(updated);
+  };
+
+  const handleAmountBlur = (id, value) => {
+    if (value !== null && value !== undefined && value !== '' && !isValidAmount(value)) {
+      message.warning('发票金额必须为正数，最多两位小数');
+    }
+  };
+
+  const columns = [
+    {
+      title: '文件名',
+      dataIndex: 'fileName',
+      key: 'fileName',
+      width: 250,
+      ellipsis: true,
+      render: (text, record) => (
+        <a
+          onClick={(e) => {
+            e.preventDefault();
+            onOpenFile(record.filePath);
+          }}
+          title={record.filePath}
+        >
+          {text}
+        </a>
+      ),
+    },
+    {
+      title: '开票内容',
+      dataIndex: 'invoiceContent',
+      key: 'invoiceContent',
+      width: 200,
+      render: (text, record) => (
+        <Input
+          value={text}
+          placeholder="请输入开票内容"
+          onChange={(e) => handleFieldChange(record.id, 'invoiceContent', e.target.value)}
+        />
+      ),
+    },
+    {
+      title: '发票金额',
+      dataIndex: 'invoiceAmount',
+      key: 'invoiceAmount',
+      width: 150,
+      render: (text, record) => (
+        <InputNumber
+          value={text}
+          placeholder="0.00"
+          min={0}
+          precision={2}
+          style={{ width: '100%' }}
+          onChange={(value) => handleFieldChange(record.id, 'invoiceAmount', value)}
+          onBlur={() => handleAmountBlur(record.id, record.invoiceAmount)}
+        />
+      ),
+    },
+    {
+      title: '发票实报',
+      dataIndex: 'reimbursementAmount',
+      key: 'reimbursementAmount',
+      width: 150,
+      render: (value) => {
+        if (value === null || value === undefined) return '-';
+        return value.toFixed(2);
+      },
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 80,
+      render: (_, record) => (
+        <Popconfirm
+          title="确定删除此发票？"
+          onConfirm={() => onDelete(record.id)}
+          okText="确定"
+          cancelText="取消"
+        >
+          <Button type="text" danger icon={<DeleteOutlined />} size="small" />
+        </Popconfirm>
+      ),
+    },
+  ];
+
+  return (
+    <Table
+      columns={columns}
+      dataSource={invoices}
+      rowKey="id"
+      pagination={false}
+      scroll={{ y: 400 }}
+      size="middle"
+      locale={{ emptyText: '请点击上方按钮选择发票文件' }}
+    />
+  );
+}
