@@ -9,16 +9,18 @@
     "start": "next start",
     "electron:dev": "NODE_ENV=development electron .",
     "package": "electron-builder",
-    "package:win": "electron-builder --win",
+    "package:win": "electron-builder --win --x64",
     "package:mac": "electron-builder --mac"
   },
   "build": {
     "appId": "com.bear.invoice-rename",
     "productName": "Bear 发票重命名",
+    "asar": true,
     "files": [
       "main/**/*",
       "out/**/*",
       "utils/**/*",
+      "node_modules/**/*",
       "package.json"
     ],
     "directories": {
