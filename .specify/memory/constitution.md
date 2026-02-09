@@ -16,7 +16,7 @@
     - .specify/templates/checklist-template.md ✅ no update needed (generic template)
     - .specify/templates/agent-file-template.md ✅ no update needed (generic template)
   Follow-up TODOs:
-    - OCR AK/SK must be configured by user in config/ocr.config.js
+    - OCR AK/SK stored in user local data dir via app.getPath('userData')/user.config.json
 -->
 
 # Bear Constitution
@@ -68,7 +68,8 @@ responsibilities:
 - `src/app/` — Next.js pages and API routes
 - `src/components/` — Reusable UI components
 - `src/lib/` — Frontend utilities and helpers
-- `config/` — Application configuration (OCR keys, etc.)
+- User data directory (`app.getPath('userData')`) — Runtime
+  configuration (OCR keys, etc.), managed by Electron main process
 - `utils/` — Server-side utility modules (file, OCR, rename, copy
   handlers) invoked by API routes
 
@@ -96,8 +97,9 @@ Electron security best practices MUST be enforced:
   `contextBridge.exposeInMainWorld()` in `preload.js`
 - User-selected file paths MUST be validated before any file system
   operation
-- OCR API keys MUST reside in `config/ocr.config.js` and MUST NOT be
-  committed to version control (`.gitignore` entry required)
+- User configuration (including OCR API keys) MUST be stored in the
+  user's local data directory (`app.getPath('userData')/user.config.json`)
+  and MUST NOT reside in the project source tree
 
 ### VII. Simplicity & YAGNI
 
@@ -152,8 +154,6 @@ bear/
 │   │   └── OcrAction.jsx
 │   └── lib/
 │       └── utils.js
-├── config/
-│   └── ocr.config.js
 ├── utils/
 │   ├── fileHandler.js
 │   ├── ocrHandler.js
@@ -203,4 +203,11 @@ comply with the principles defined above.
   principle, the principle takes precedence unless an amendment is
   ratified first
 
-**Version**: 1.0.0 | **Ratified**: 2026-02-06 | **Last Amended**: 2026-02-06
+**Version**: 1.2.0 | **Ratified**: 2026-02-06 | **Last Amended**: 2026-02-09
+
+### Amendment Log
+
+| Version | Date | Change |
+|---------|------|--------|
+| 1.1.0 | 2026-02-09 | OCR config moved from project `config/ocr.config.js` to user local data dir |
+| 1.2.0 | 2026-02-09 | Config file renamed `ocr.config.json` → `user.config.json` (general user config); productName renamed `Bear 发票重命名` → `报销助手` |

@@ -73,7 +73,7 @@ export default function Home() {
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center justify-between mb-4">
           <Title level={3} style={{ margin: 0 }}>
-            发票批量重命名
+            报销助手
           </Title>
           <Button
             type="primary"
