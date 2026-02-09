@@ -19,9 +19,9 @@
 
 **Purpose**: Install dependencies and create shared utility modules
 
-- [ ] T001 Add `tencentcloud-sdk-nodejs-ocr` dependency in `package.json`
-- [ ] T002 [P] Create config handler module in `utils/configHandler.js` — read/write `user.config.json` from `app.getPath('userData')` via `fs-extra` (`readJson`/`writeJson`), return defaults if file missing
-- [ ] T003 [P] Create OCR handler module in `utils/ocrHandler.js` — initialize `tencentcloud-sdk-nodejs-ocr` client, call `VatInvoiceOCR` with PDF Base64, extract `invoiceContent` (from `Items[*].Name` joined by `、`, fallback `VatInvoiceInfos` `"货物或应税劳务、服务名称"`) and `invoiceAmount` (from `VatInvoiceInfos` `"小写金额"` stripped `¥`, fallback `"合计金额"`)
+- [x] T001 Add `tencentcloud-sdk-nodejs-ocr` dependency in `package.json`
+- [x] T002 [P] Create config handler module in `utils/configHandler.js` — read/write `user.config.json` from `app.getPath('userData')` via `fs-extra` (`readJson`/`writeJson`), return defaults if file missing
+- [x] T003 [P] Create OCR handler module in `utils/ocrHandler.js` — initialize `tencentcloud-sdk-nodejs-ocr` client, call `VatInvoiceOCR` with PDF Base64, extract `invoiceContent` (from `Items[*].Name` joined by `、`, fallback `VatInvoiceInfos` `"货物或应税劳务、服务名称"`) and `invoiceAmount` (from `VatInvoiceInfos` `"小写金额"` stripped `¥`, fallback `"合计金额"`)
 
 **Checkpoint**: Utility modules ready — IPC handlers can now be built on top of them
 
@@ -33,10 +33,10 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T004 Register `ocr-config-load` IPC handler in `main/main.js` — invoke `configHandler.loadConfig()`, return `{ success, data }` per IPC contract
-- [ ] T005 Register `ocr-config-save` IPC handler in `main/main.js` — validate `secretId`/`secretKey` non-empty, invoke `configHandler.saveConfig()`, return `{ success }` or `{ success: false, error }` per IPC contract
-- [ ] T006 Register `ocr-recognize` IPC handler in `main/main.js` — read config, read PDF as Base64 via `fs.readFileSync`, invoke `ocrHandler.recognize()`, return `{ success, data: { invoiceContent, invoiceAmount } }` or `{ success: false, error }` per IPC contract
-- [ ] T007 Expose 3 new methods in `main/preload.js` — add `ocrRecognize`, `loadOcrConfig`, `saveOcrConfig` to `contextBridge.exposeInMainWorld('electronAPI', ...)`
+- [x] T004 Register `ocr-config-load` IPC handler in `main/main.js` — invoke `configHandler.loadConfig()`, return `{ success, data }` per IPC contract
+- [x] T005 Register `ocr-config-save` IPC handler in `main/main.js` — validate `secretId`/`secretKey` non-empty, invoke `configHandler.saveConfig()`, return `{ success }` or `{ success: false, error }` per IPC contract
+- [x] T006 Register `ocr-recognize` IPC handler in `main/main.js` — read config, read PDF as Base64 via `fs.readFileSync`, invoke `ocrHandler.recognize()`, return `{ success, data: { invoiceContent, invoiceAmount } }` or `{ success: false, error }` per IPC contract
+- [x] T007 Expose 3 new methods in `main/preload.js` — add `ocrRecognize`, `loadOcrConfig`, `saveOcrConfig` to `contextBridge.exposeInMainWorld('electronAPI', ...)`
 
 **Checkpoint**: Foundation ready — all 3 IPC channels functional, preload API exposed. User story UI implementation can now begin.
 
@@ -52,8 +52,8 @@
 
 ### Implementation for User Story 2
 
-- [ ] T008 [US2] Create settings page component in `src/components/SettingsPage.jsx` — Ant Design Form with: OCR 服务商 Select (仅腾讯云), SecretId Input, SecretKey Input.Password, 自动 OCR 识别 Switch (default off), 保存 Button; on mount call `window.electronAPI.loadOcrConfig()` to populate form; on save validate non-empty keys then call `window.electronAPI.saveOcrConfig(values)`, show success/error message via `antd.message`
-- [ ] T009 [US2] Add page navigation state and settings entry in `src/app/page.js` — add `currentPage` state (`'main'` | `'settings'`), render `SettingsPage` when `currentPage === 'settings'`, add settings icon/button in header to switch to settings page, pass `onBack` callback to return to main page preserving invoice list state
+- [x] T008 [US2] Create settings page component in `src/components/SettingsPage.jsx` — Ant Design Form with: OCR 服务商 Select (仅腾讯云), SecretId Input, SecretKey Input.Password, 自动 OCR 识别 Switch (default off), 保存 Button; on mount call `window.electronAPI.loadOcrConfig()` to populate form; on save validate non-empty keys then call `window.electronAPI.saveOcrConfig(values)`, show success/error message via `antd.message`
+- [x] T009 [US2] Add page navigation state and settings entry in `src/app/page.js` — add `currentPage` state (`'main'` | `'settings'`), render `SettingsPage` when `currentPage === 'settings'`, add settings icon/button in header to switch to settings page, pass `onBack` callback to return to main page preserving invoice list state
 
 **Checkpoint**: Settings page fully functional — config persists across app restarts, auto-OCR toggle saved
 
@@ -67,10 +67,10 @@
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Create OCR button and loading overlay component in `src/components/OcrButton.jsx` — "OCR 识别" Button (Ant Design); full-screen loading overlay (`position: fixed`, `z-index: 9999`, semi-transparent backdrop) with `Spin` and progress text "正在识别第 X/N 张..."; overlay blocks all user interaction; props: `invoices`, `onOcrComplete(updatedInvoices)`, `onError(message)`
-- [ ] T011 [US1] Implement OCR recognition logic in `src/components/OcrButton.jsx` — on click: (1) call `loadOcrConfig` to check config, show message if unconfigured; (2) filter invoices where `invoiceContent === ''` or `invoiceAmount` is null; (3) if none, show "所有发票信息已完整，无需识别"; (4) show overlay, sequentially call `window.electronAPI.ocrRecognize(filePath)` for each, update progress counter; (5) respect existing non-empty fields (only fill empty ones); (6) on complete, close overlay, show summary "识别完成：成功 X 张，失败 Y 张"; (7) call `onOcrComplete` with updated invoices
-- [ ] T012 [US1] Integrate OcrButton into main page in `src/app/page.js` — add `<OcrButton>` next to "选择文件" button, pass `invoices` and `onOcrComplete` handler that updates invoice state via `setInvoices`
-- [ ] T013 [US1] Implement auto-OCR trigger in `src/app/page.js` — after `handleSelectFiles` completes and invoices are loaded: check config via `loadOcrConfig()`, if `autoOcr === true` and OCR configured, automatically trigger the same OCR flow as manual button (reuse OcrButton logic via ref or shared function); if `autoOcr === true` but unconfigured, show message "请先前往设置页面配置 OCR 服务"
+- [x] T010 [US1] Create OCR button and loading overlay component in `src/components/OcrButton.jsx` — "OCR 识别" Button (Ant Design); full-screen loading overlay (`position: fixed`, `z-index: 9999`, semi-transparent backdrop) with `Spin` and progress text "正在识别第 X/N 张..."; overlay blocks all user interaction; props: `invoices`, `onOcrComplete(updatedInvoices)`, `onError(message)`
+- [x] T011 [US1] Implement OCR recognition logic in `src/components/OcrButton.jsx` — on click: (1) call `loadOcrConfig` to check config, show message if unconfigured; (2) filter invoices where `invoiceContent === ''` or `invoiceAmount` is null; (3) if none, show "所有发票信息已完整，无需识别"; (4) show overlay, sequentially call `window.electronAPI.ocrRecognize(filePath)` for each, update progress counter; (5) respect existing non-empty fields (only fill empty ones); (6) on complete, close overlay, show summary "识别完成：成功 X 张，失败 Y 张"; (7) call `onOcrComplete` with updated invoices
+- [x] T012 [US1] Integrate OcrButton into main page in `src/app/page.js` — add `<OcrButton>` next to "选择文件" button, pass `invoices` and `onOcrComplete` handler that updates invoice state via `setInvoices`
+- [x] T013 [US1] Implement auto-OCR trigger in `src/app/page.js` — after `handleSelectFiles` completes and invoices are loaded: check config via `loadOcrConfig()`, if `autoOcr === true` and OCR configured, automatically trigger the same OCR flow as manual button (reuse OcrButton logic via ref or shared function); if `autoOcr === true` but unconfigured, show message "请先前往设置页面配置 OCR 服务"
 
 **Checkpoint**: Core OCR feature fully functional — both manual and auto modes work, loading overlay displays progress, results fill in correctly
 
@@ -84,8 +84,8 @@
 
 ### Implementation for User Story 3
 
-- [ ] T014 [US3] Polish navigation UX in `src/app/page.js` — ensure settings icon/button is visually clear (e.g., Ant Design `SettingOutlined` icon), add page transition (optional subtle animation), verify invoice list state preservation on round-trip navigation
-- [ ] T015 [US3] Add back navigation in `src/components/SettingsPage.jsx` — add "返回" button or breadcrumb at top of settings page, call `onBack` prop to return to main page
+- [x] T014 [US3] Polish navigation UX in `src/app/page.js` — ensure settings icon/button is visually clear (e.g., Ant Design `SettingOutlined` icon), add page transition (optional subtle animation), verify invoice list state preservation on round-trip navigation
+- [x] T015 [US3] Add back navigation in `src/components/SettingsPage.jsx` — add "返回" button or breadcrumb at top of settings page, call `onBack` prop to return to main page
 
 **Checkpoint**: All user stories independently functional — navigation smooth, state preserved
 
@@ -95,11 +95,11 @@
 
 **Purpose**: Edge case handling, error resilience, and UX improvements
 
-- [ ] T016 [P] Handle edge case: invalid PDF files in `utils/ocrHandler.js` — catch SDK errors for non-invoice PDFs, return `{ invoiceContent: null, invoiceAmount: null }` with descriptive error
-- [ ] T017 [P] Handle edge case: expired/invalid API keys in `utils/ocrHandler.js` — detect `AuthFailure` error code from SDK, return specific error message "OCR 服务认证失败，请检查密钥配置"
-- [ ] T018 [P] Handle edge case: app close during OCR in `src/components/OcrButton.jsx` — use cleanup ref to abort loop if component unmounts, preserve already-filled results
-- [ ] T019 Validate amount parsing robustness in `utils/ocrHandler.js` — handle `¥` prefix, comma separators, whitespace in amount strings; return `null` if parse fails (don't fill invalid data)
-- [ ] T020 Run quickstart.md validation — follow quickstart steps end-to-end on dev environment, verify all flows work
+- [x] T016 [P] Handle edge case: invalid PDF files in `utils/ocrHandler.js` — catch SDK errors for non-invoice PDFs, return `{ invoiceContent: null, invoiceAmount: null }` with descriptive error
+- [x] T017 [P] Handle edge case: expired/invalid API keys in `utils/ocrHandler.js` — detect `AuthFailure` error code from SDK, return specific error message "OCR 服务认证失败，请检查密钥配置"
+- [x] T018 [P] Handle edge case: app close during OCR in `src/components/OcrButton.jsx` — use cleanup ref to abort loop if component unmounts, preserve already-filled results
+- [x] T019 Validate amount parsing robustness in `utils/ocrHandler.js` — handle `¥` prefix, comma separators, whitespace in amount strings; return `null` if parse fails (don't fill invalid data)
+- [x] T020 Run quickstart.md validation — follow quickstart steps end-to-end on dev environment, verify all flows work
 
 ---
 

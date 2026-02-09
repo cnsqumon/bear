@@ -56,8 +56,8 @@ Returned from `utils/ocrHandler.js`, consumed immediately to update Invoice Reco
 | invoiceAmount | number \| null | 从 VatInvoiceOCR 响应中提取的发票金额 |
 
 **Extraction logic from VatInvoiceOCR response**:
-1. **invoiceContent**: Collect all `Items[*].Name` values, join with `、`; fallback to `VatInvoiceInfos` entry where `Name === "货物或应税劳务、服务名称"`
-2. **invoiceAmount**: Find `VatInvoiceInfos` entry where `Name === "小写金额"`, strip `¥` prefix, parse as float; fallback to `"合计金额"` entry (also strip `¥`)
+1. **invoiceContent**: Collect all `Items[*].Name` values, strip `*...*` tax category prefix (e.g. `*日用杂品*日用品` → `日用品`), join with `、`; fallback to `VatInvoiceInfos` entry where `Name === "货物或应税劳务、服务名称"` (also strip prefix)
+2. **invoiceAmount**: Find `VatInvoiceInfos` entry where `Name === "价税合计(小写)"`, strip `¥` prefix, parse as float
 
 ## Relationships
 
