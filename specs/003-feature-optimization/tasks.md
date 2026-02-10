@@ -19,8 +19,8 @@
 
 **Purpose**: 扩展配置系统以支持新增字段（姓名、报销类型），为所有 User Story 提供基础
 
-- [ ] T001 扩展 `DEFAULT_CONFIG` 新增 `name`（空字符串）和 `reimbursementTypes`（全部 10 种类型数组）字段，在 `utils/configHandler.js` 中修改
-- [ ] T002 在 `utils/configHandler.js` 中导出 `ALL_REIMBURSEMENT_TYPES` 常量数组：`["采购费", "通讯费", "团建费", "交通费", "差旅费", "招待费", "快递费", "服务费", "推广费", "其他"]`
+- [x] T001 扩展 `DEFAULT_CONFIG` 新增 `name`（空字符串）和 `reimbursementTypes`（全部 10 种类型数组）字段，在 `utils/configHandler.js` 中修改
+- [x] T002 在 `utils/configHandler.js` 中导出 `ALL_REIMBURSEMENT_TYPES` 常量数组：`["采购费", "通讯费", "团建费", "交通费", "差旅费", "招待费", "快递费", "服务费", "推广费", "其他"]`
 
 **Checkpoint**: 配置系统就绪，`loadConfig` 向后兼容旧配置文件（缺少新字段时自动使用默认值）
 
@@ -42,9 +42,9 @@
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] 在 `src/app/page.js` 中新增 `handleReset` 函数：调用 `setInvoices([])`，同时通过回调或状态重置 `AllocationPanel` 的 `allocated` 状态和 `targetAmount`
-- [ ] T004 [US1] 在 `src/app/page.js` 的按钮区域新增"重置"按钮，使用 Ant Design `Popconfirm` 组件包裹，确认文案为"确定清空所有发票数据？"，确认后调用 `handleReset`；当 `invoices.length === 0` 时按钮 `disabled`
-- [ ] T005 [US1] 修改 `src/components/AllocationPanel.jsx`，新增 `onReset` prop 或将 `allocated` 和 `targetAmount` 状态提升到 `page.js`，使重置时能同步清空分配状态
+- [x] T003 [US1] 在 `src/app/page.js` 中新增 `handleReset` 函数：调用 `setInvoices([])`，同时通过回调或状态重置 `AllocationPanel` 的 `allocated` 状态和 `targetAmount`
+- [x] T004 [US1] 在 `src/app/page.js` 的按钮区域新增"重置"按钮，使用 Ant Design `Popconfirm` 组件包裹，确认文案为"确定清空所有发票数据？"，确认后调用 `handleReset`；当 `invoices.length === 0` 时按钮 `disabled`
+- [x] T005 [US1] 修改 `src/components/AllocationPanel.jsx`，新增 `onReset` prop 或将 `allocated` 和 `targetAmount` 状态提升到 `page.js`，使重置时能同步清空分配状态
 
 **Checkpoint**: 重置功能完整可用。有发票时点击重置弹出确认→确认后清空；无发票时按钮禁用；OCR loading 时被浮层遮挡不可点击（已有机制，无需额外处理）
 
@@ -58,15 +58,15 @@
 
 ### Implementation for User Story 2
 
-- [ ] T006 [P] [US2] 在 `src/components/SettingsPage.jsx` 中新增"姓名"输入框（Form.Item，name="name"，rules required），放在 OCR 服务配置之前，作为"基本信息"区域
-- [ ] T007 [P] [US2] 在 `src/components/SettingsPage.jsx` 中新增"常用报销类型"勾选区域，使用 Ant Design `Checkbox.Group`，选项为 `ALL_REIMBURSEMENT_TYPES` 常量，Form.Item name="reimbursementTypes"
-- [ ] T008 [US2] 修改 `src/components/SettingsPage.jsx` 的 `handleSave` 逻辑，移除 secretId/secretKey 必填校验（改为仅在 OCR 相关字段有值时校验），确保仅配置姓名和报销类型时也能保存成功
-- [ ] T009 [US2] 修改 `main/main.js` 中 `ocr-config-save` handler，移除 secretId/secretKey 必填校验，允许仅保存 name 和 reimbursementTypes 字段
-- [ ] T010 [US2] 修改 `utils/zipHandler.js` 中 `createZipExport` 函数签名，新增 `name` 和 `reimbursementType` 参数；修改 ZIP 文件名生成逻辑：使用 `${name}-${reimbursementType}-${formatAmount(totalInvoiceAmount)}` 替代 `xx-xx-${formatAmount(totalInvoiceAmount)}`；当 `totalInvoiceAmount === totalReimbursement` 时省略括号部分
-- [ ] T011 [US2] 修改 `main/main.js` 中 `export-zip` handler，从参数中解构 `name` 和 `reimbursementType` 并传递给 `createZipExport`
-- [ ] T012 [US2] 修改 `src/components/AllocationPanel.jsx` 中 `handleExport` 函数：在导出前调用 `window.electronAPI.loadOcrConfig()` 加载配置，检查 `name` 是否已配置（非空），未配置则提示"请先前往设置页面配置姓名"
-- [ ] T013 [US2] 在 `src/components/AllocationPanel.jsx` 中新增报销类型选择 Modal：检查配置中 `reimbursementTypes` 是否非空数组，为空则提示"请先前往设置页面勾选常用报销类型"；非空则弹出 Modal，内含 `Radio.Group` 展示已勾选的报销类型供用户单选
-- [ ] T014 [US2] 修改 `src/components/AllocationPanel.jsx` 中 `handleExport` 的 `exportZip` 调用，新增传递 `name` 和 `reimbursementType` 参数
+- [x] T006 [P] [US2] 在 `src/components/SettingsPage.jsx` 中新增"姓名"输入框（Form.Item，name="name"，rules required），放在 OCR 服务配置之前，作为"基本信息"区域
+- [x] T007 [P] [US2] 在 `src/components/SettingsPage.jsx` 中新增"常用报销类型"勾选区域，使用 Ant Design `Checkbox.Group`，选项为 `ALL_REIMBURSEMENT_TYPES` 常量，Form.Item name="reimbursementTypes"
+- [x] T008 [US2] 修改 `src/components/SettingsPage.jsx` 的 `handleSave` 逻辑，移除 secretId/secretKey 必填校验（改为仅在 OCR 相关字段有值时校验），确保仅配置姓名和报销类型时也能保存成功
+- [x] T009 [US2] 修改 `main/main.js` 中 `ocr-config-save` handler，移除 secretId/secretKey 必填校验，允许仅保存 name 和 reimbursementTypes 字段
+- [x] T010 [US2] 修改 `utils/zipHandler.js` 中 `createZipExport` 函数签名，新增 `name` 和 `reimbursementType` 参数；修改 ZIP 文件名生成逻辑：使用 `${name}-${reimbursementType}-${formatAmount(totalInvoiceAmount)}` 替代 `xx-xx-${formatAmount(totalInvoiceAmount)}`；当 `totalInvoiceAmount === totalReimbursement` 时省略括号部分
+- [x] T011 [US2] 修改 `main/main.js` 中 `export-zip` handler，从参数中解构 `name` 和 `reimbursementType` 并传递给 `createZipExport`
+- [x] T012 [US2] 修改 `src/components/AllocationPanel.jsx` 中 `handleExport` 函数：在导出前调用 `window.electronAPI.loadOcrConfig()` 加载配置，检查 `name` 是否已配置（非空），未配置则提示"请先前往设置页面配置姓名"
+- [x] T013 [US2] 在 `src/components/AllocationPanel.jsx` 中新增报销类型选择 Modal：检查配置中 `reimbursementTypes` 是否非空数组，为空则提示"请先前往设置页面勾选常用报销类型"；非空则弹出 Modal，内含 `Radio.Group` 展示已勾选的报销类型供用户单选
+- [x] T014 [US2] 修改 `src/components/AllocationPanel.jsx` 中 `handleExport` 的 `exportZip` 调用，新增传递 `name` 和 `reimbursementType` 参数
 
 **Checkpoint**: 设置页面姓名和报销类型勾选可保存/回显；导出时弹出报销类型选择；ZIP 文件名符合 `${姓名}-${报销类型}-${金额}` 格式；未配置姓名或未勾选类型时有提示
 
@@ -80,7 +80,7 @@
 
 ### Implementation for User Story 3
 
-- [ ] T015 [US3] 修改 `utils/zipHandler.js` 中 `createZipExport` 函数内的发票文件命名逻辑：将固定格式 `${sanitizedContent}-${formatAmount(inv.invoiceAmount)}（实报${formatAmount(inv.reimbursementAmount)}）.pdf` 改为条件判断——当 `parseFloat(inv.invoiceAmount) === parseFloat(inv.reimbursementAmount)` 时使用 `${sanitizedContent}-${formatAmount(inv.invoiceAmount)}.pdf`，否则保留原格式
+- [x] T015 [US3] 修改 `utils/zipHandler.js` 中 `createZipExport` 函数内的发票文件命名逻辑：将固定格式 `${sanitizedContent}-${formatAmount(inv.invoiceAmount)}（实报${formatAmount(inv.reimbursementAmount)}）.pdf` 改为条件判断——当 `parseFloat(inv.invoiceAmount) === parseFloat(inv.reimbursementAmount)` 时使用 `${sanitizedContent}-${formatAmount(inv.invoiceAmount)}.pdf`，否则保留原格式
 
 **Checkpoint**: ZIP 内部文件名根据金额是否一致正确应用不同格式；金额精度差异（500.00 vs 500）视为相等
 
@@ -94,12 +94,12 @@
 
 ### Implementation for User Story 4
 
-- [ ] T016 [US4] 在 `src/app/page.js` 中新增 `selectedRowKeys` 状态（`useState([])`）和 `setSelectedRowKeys` setter
-- [ ] T017 [US4] 修改 `src/components/InvoiceTable.jsx`，新增 `selectedRowKeys` 和 `onSelectionChange` props；配置 Ant Design Table 的 `rowSelection` 属性：`{ type: 'checkbox', selectedRowKeys, onChange: onSelectionChange }`
-- [ ] T018 [US4] 在 `src/app/page.js` 中将 `selectedRowKeys` 和 `setSelectedRowKeys` 作为 props 传递给 `InvoiceTable` 组件
-- [ ] T019 [US4] 在 `src/app/page.js` 的按钮区域新增"批量修改开票内容"按钮（Ant Design `Button`），当 `selectedRowKeys.length === 0` 时 `disabled`
-- [ ] T020 [US4] 在 `src/app/page.js` 中新增批量修改 Modal 状态和逻辑：点击按钮弹出 `Modal` 含 `Input` 输入框；确认时校验非空，然后遍历 `invoices` 将 `selectedRowKeys` 中匹配的行的 `invoiceContent` 更新为输入值；更新后清空 `selectedRowKeys`
-- [ ] T021 [US4] 确保重置操作（T003）同时清空 `selectedRowKeys` 状态
+- [x] T016 [US4] 在 `src/app/page.js` 中新增 `selectedRowKeys` 状态（`useState([])`）和 `setSelectedRowKeys` setter
+- [x] T017 [US4] 修改 `src/components/InvoiceTable.jsx`，新增 `selectedRowKeys` 和 `onSelectionChange` props；配置 Ant Design Table 的 `rowSelection` 属性：`{ type: 'checkbox', selectedRowKeys, onChange: onSelectionChange }`
+- [x] T018 [US4] 在 `src/app/page.js` 中将 `selectedRowKeys` 和 `setSelectedRowKeys` 作为 props 传递给 `InvoiceTable` 组件
+- [x] T019 [US4] 在 `src/app/page.js` 的按钮区域新增"批量修改开票内容"按钮（Ant Design `Button`），当 `selectedRowKeys.length === 0` 时 `disabled`
+- [x] T020 [US4] 在 `src/app/page.js` 中新增批量修改 Modal 状态和逻辑：点击按钮弹出 `Modal` 含 `Input` 输入框；确认时校验非空，然后遍历 `invoices` 将 `selectedRowKeys` 中匹配的行的 `invoiceContent` 更新为输入值；更新后清空 `selectedRowKeys`
+- [x] T021 [US4] 确保重置操作（T003）同时清空 `selectedRowKeys` 状态
 
 **Checkpoint**: 表格显示复选框支持多选；选中行后批量修改按钮可用；修改后选中行内容更新、未选中行不变；重置时选中状态也被清空
 
@@ -113,9 +113,9 @@
 
 ### Implementation for User Story 5
 
-- [ ] T022 [P] [US5] 修改 `main/main.js` 中 `createWindow` 函数，在 `BrowserWindow` 构造参数中添加 `icon: path.join(__dirname, '..', 'asserts', 'icons', 'bear-icon.ico')`（Windows 开发模式窗口图标）
-- [ ] T023 [P] [US5] 修改 `package.json` 中 `build` 配置，添加 `"win": { "target": "nsis", "icon": "asserts/icons/bear-icon.ico" }` 和 `"mac": { "target": "dmg", "icon": "asserts/icons/bear-icon.icns" }`
-- [ ] T024 [US5] 确保 `package.json` 的 `build.files` 数组包含 `"asserts/**/*"` 以将图标文件打包进 asar
+- [x] T022 [P] [US5] 修改 `main/main.js` 中 `createWindow` 函数，在 `BrowserWindow` 构造参数中添加 `icon: path.join(__dirname, '..', 'asserts', 'icons', 'bear-icon.ico')`（Windows 开发模式窗口图标）
+- [x] T023 [P] [US5] 修改 `package.json` 中 `build` 配置，添加 `"win": { "target": "nsis", "icon": "asserts/icons/bear-icon.ico" }` 和 `"mac": { "target": "dmg", "icon": "asserts/icons/bear-icon.icns" }`
+- [x] T024 [US5] 确保 `package.json` 的 `build.files` 数组包含 `"asserts/**/*"` 以将图标文件打包进 asar
 
 **Checkpoint**: 开发模式窗口图标显示 bear 图标；macOS DMG 和 Windows NSIS 安装包使用正确图标
 
@@ -125,9 +125,9 @@
 
 **Purpose**: 跨 User Story 的收尾工作
 
-- [ ] T025 验证所有 Edge Case：姓名含特殊字符时过滤/提示、批量修改内容含特殊字符时提示、金额精度比较（500.00 vs 500）正确处理
-- [ ] T026 运行 quickstart.md 中的完整验证清单，确认所有功能点通过
-- [ ] T027 回归测试：验证现有功能（文件选择、手动填写、OCR 识别、金额分配、原有导出流程）不受影响
+- [x] T025 验证所有 Edge Case：姓名含特殊字符时过滤/提示、批量修改内容含特殊字符时提示、金额精度比较（500.00 vs 500）正确处理
+- [x] T026 运行 quickstart.md 中的完整验证清单，确认所有功能点通过
+- [x] T027 回归测试：验证现有功能（文件选择、手动填写、OCR 识别、金额分配、原有导出流程）不受影响
 
 ---
 

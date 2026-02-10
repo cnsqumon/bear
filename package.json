@@ -20,6 +20,7 @@
       "main/**/*",
       "out/**/*",
       "utils/**/*",
+      "asserts/**/*",
       "node_modules/**/*",
       "package.json"
     ],
@@ -27,10 +28,12 @@
       "output": "release"
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "asserts/icons/bear-icon.ico"
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "icon": "asserts/icons/bear-icon.icns"
     }
   },
   "dependencies": {

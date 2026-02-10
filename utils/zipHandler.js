@@ -11,9 +11,11 @@ const { validateDirectory } = require('./fileHandler');
  * @param {Array} params.invoices - 待导出发票列表
  * @param {number} params.totalInvoiceAmount - 合计发票金额
  * @param {number} params.totalReimbursement - 合计实报金额
+ * @param {string} params.name - 用户姓名
+ * @param {string} params.reimbursementType - 报销类型
  * @returns {Promise<Object>} ExportResult
  */
-async function createZipExport({ outputDir, invoices, totalInvoiceAmount, totalReimbursement }) {
+async function createZipExport({ outputDir, invoices, totalInvoiceAmount, totalReimbursement, name, reimbursementType }) {
   const dirValidation = await validateDirectory(outputDir);
   if (!dirValidation.valid) {
     throw new Error(`输出目录无效: ${dirValidation.error}`);
@@ -33,7 +35,11 @@ async function createZipExport({ outputDir, invoices, totalInvoiceAmount, totalR
     }
   }
 
-  const baseZipName = `xx-xx-${formatAmount(totalInvoiceAmount)}（实报${formatAmount(totalReimbursement)}）`;
+  const sanitizedName = sanitizeFileName(name);
+  const totalEqual = parseFloat(totalInvoiceAmount) === parseFloat(totalReimbursement);
+  const baseZipName = totalEqual
+    ? `${sanitizedName}-${reimbursementType}-${formatAmount(totalInvoiceAmount)}`
+    : `${sanitizedName}-${reimbursementType}-${formatAmount(totalInvoiceAmount)}（实报${formatAmount(totalReimbursement)}）`;
   const zipFileName = await resolveConflict(outputDir, baseZipName, '.zip');
   const zipFilePath = path.join(outputDir, zipFileName);
 
@@ -48,7 +54,10 @@ async function createZipExport({ outputDir, invoices, totalInvoiceAmount, totalR
 
     for (const inv of invoices) {
       const sanitizedContent = sanitizeFileName(inv.invoiceContent);
-      const internalName = `${sanitizedContent}-${formatAmount(inv.invoiceAmount)}（实报${formatAmount(inv.reimbursementAmount)}）.pdf`;
+      const amountEqual = parseFloat(inv.invoiceAmount) === parseFloat(inv.reimbursementAmount);
+      const internalName = amountEqual
+        ? `${sanitizedContent}-${formatAmount(inv.invoiceAmount)}.pdf`
+        : `${sanitizedContent}-${formatAmount(inv.invoiceAmount)}（实报${formatAmount(inv.reimbursementAmount)}）.pdf`;
       archive.file(inv.filePath, { name: internalName });
     }
 

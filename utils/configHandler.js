@@ -4,11 +4,18 @@ const { app } = require('electron');
 
 const CONFIG_FILENAME = 'user.config.json';
 
+const ALL_REIMBURSEMENT_TYPES = [
+  '采购费', '通讯费', '团建费', '交通费', '差旅费',
+  '招待费', '快递费', '服务费', '推广费', '其他',
+];
+
 const DEFAULT_CONFIG = {
   provider: 'tencent',
   secretId: '',
   secretKey: '',
   autoOcr: false,
+  name: '',
+  reimbursementTypes: [...ALL_REIMBURSEMENT_TYPES],
 };
 
 function getConfigPath() {
@@ -40,4 +47,4 @@ function isConfigured(config) {
          config.secretKey && config.secretKey.trim() !== '';
 }
 
-module.exports = { loadConfig, saveConfig, isConfigured, DEFAULT_CONFIG };
+module.exports = { loadConfig, saveConfig, isConfigured, DEFAULT_CONFIG, ALL_REIMBURSEMENT_TYPES };
