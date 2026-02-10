@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useRef } from 'react';
-import { Button, Typography, message } from 'antd';
-import { FolderOpenOutlined, SettingOutlined } from '@ant-design/icons';
+import { Button, Typography, Popconfirm, Modal, Input, message } from 'antd';
+import { FolderOpenOutlined, SettingOutlined, ClearOutlined, EditOutlined } from '@ant-design/icons';
 import SettingsPage from '../components/SettingsPage';
 import OcrButton from '../components/OcrButton';
 import InvoiceTable from '../components/InvoiceTable';
@@ -15,7 +15,39 @@ const { Title } = Typography;
 export default function Home() {
   const [invoices, setInvoices] = useState([]);
   const [currentPage, setCurrentPage] = useState('main');
+  const [allocationKey, setAllocationKey] = useState(0);
+  const [selectedRowKeys, setSelectedRowKeys] = useState([]);
+  const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const [batchEditValue, setBatchEditValue] = useState('');
   const ocrButtonRef = useRef(null);
+
+  const handleReset = () => {
+    setInvoices([]);
+    setSelectedRowKeys([]);
+    setAllocationKey((k) => k + 1);
+  };
+
+  const handleBatchEdit = () => {
+    setBatchEditValue('');
+    setBatchEditOpen(true);
+  };
+
+  const handleBatchEditConfirm = () => {
+    if (!batchEditValue.trim()) {
+      message.warning('请输入开票内容');
+      return;
+    }
+    setInvoices((prev) =>
+      prev.map((inv) =>
+        selectedRowKeys.includes(inv.id)
+          ? { ...inv, invoiceContent: batchEditValue.trim() }
+          : inv
+      )
+    );
+    setSelectedRowKeys([]);
+    setBatchEditOpen(false);
+    message.success(`已更新 ${selectedRowKeys.length} 张发票的开票内容`);
+  };
 
   const handleSelectFiles = async () => {
     if (!window.electronAPI) {
@@ -117,6 +149,28 @@ export default function Home() {
               onOcrComplete={(updated) => setInvoices(updated)}
             />
             <Button
+              icon={<EditOutlined />}
+              onClick={handleBatchEdit}
+              disabled={selectedRowKeys.length === 0}
+            >
+              批量修改开票内容
+            </Button>
+            <Popconfirm
+              title="确定清空所有发票数据？"
+              onConfirm={handleReset}
+              okText="确定"
+              cancelText="取消"
+              disabled={invoices.length === 0}
+            >
+              <Button
+                icon={<ClearOutlined />}
+                danger
+                disabled={invoices.length === 0}
+              >
+                重置
+              </Button>
+            </Popconfirm>
+            <Button
               icon={<SettingOutlined />}
               onClick={() => setCurrentPage('settings')}
             >
@@ -130,17 +184,39 @@ export default function Home() {
             invoices={invoices}
             onChange={setInvoices}
             onOpenFile={handleOpenFile}
-            onDelete={(id) => setInvoices((prev) => prev.filter((inv) => inv.id !== id))}
+            onDelete={(id) => {
+              setInvoices((prev) => prev.filter((inv) => inv.id !== id));
+              setSelectedRowKeys((prev) => prev.filter((key) => key !== id));
+            }}
+            selectedRowKeys={selectedRowKeys}
+            onSelectionChange={setSelectedRowKeys}
           />
         </div>
 
         <div className="flex flex-col gap-2">
           <SummaryBar invoices={invoices} />
           <AllocationPanel
+            key={allocationKey}
             invoices={invoices}
             onAllocationComplete={handleAllocationComplete}
           />
         </div>
+
+        <Modal
+          title="批量修改开票内容"
+          open={batchEditOpen}
+          onOk={handleBatchEditConfirm}
+          onCancel={() => setBatchEditOpen(false)}
+          okText="确定"
+          cancelText="取消"
+        >
+          <p style={{ marginBottom: 8 }}>将选中的 {selectedRowKeys.length} 张发票的开票内容统一修改为：</p>
+          <Input
+            value={batchEditValue}
+            onChange={(e) => setBatchEditValue(e.target.value)}
+            placeholder="请输入开票内容"
+          />
+        </Modal>
       </div>
     </div>
   );

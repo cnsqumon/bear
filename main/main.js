@@ -11,6 +11,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    icon: path.join(__dirname, '..', 'asserts', 'icons', 'bear-icon.ico'),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -77,13 +78,15 @@ ipcMain.handle('allocate', async (_event, { targetAmount, invoices }) => {
   }
 });
 
-ipcMain.handle('export-zip', async (_event, { outputDir, invoices, totalInvoiceAmount, totalReimbursement }) => {
+ipcMain.handle('export-zip', async (_event, { outputDir, invoices, totalInvoiceAmount, totalReimbursement, name, reimbursementType }) => {
   try {
     const result = await createZipExport({
       outputDir,
       invoices,
       totalInvoiceAmount,
       totalReimbursement,
+      name,
+      reimbursementType,
     });
     return { success: true, data: result };
   } catch (error) {
@@ -102,10 +105,6 @@ ipcMain.handle('ocr-config-load', async () => {
 
 ipcMain.handle('ocr-config-save', async (_event, config) => {
   try {
-    if (!config.secretId || config.secretId.trim() === '' ||
-        !config.secretKey || config.secretKey.trim() === '') {
-      return { success: false, error: '请填写完整的密钥信息' };
-    }
     await saveConfig(config);
     return { success: true };
   } catch (error) {

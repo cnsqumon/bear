@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { InputNumber, Button, Space, message } from 'antd';
+import { InputNumber, Button, Space, Modal, Radio, message } from 'antd';
 import { CalculatorOutlined, ExportOutlined } from '@ant-design/icons';
 
 export default function AllocationPanel({ invoices, onAllocationComplete }) {
@@ -9,6 +9,9 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [allocated, setAllocated] = useState(false);
+  const [typeModalOpen, setTypeModalOpen] = useState(false);
+  const [selectedType, setSelectedType] = useState(null);
+  const [exportConfig, setExportConfig] = useState(null);
 
   const handleAllocate = async () => {
     if (!targetAmount && targetAmount !== 0) {
@@ -64,6 +67,40 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
       return;
     }
 
+    try {
+      const configResult = await window.electronAPI.loadOcrConfig();
+      if (!configResult.success) {
+        message.error('加载配置失败');
+        return;
+      }
+      const config = configResult.data;
+
+      if (!config.name || config.name.trim() === '') {
+        message.warning('请先前往设置页面配置姓名');
+        return;
+      }
+
+      if (!config.reimbursementTypes || config.reimbursementTypes.length === 0) {
+        message.warning('请先前往设置页面勾选常用报销类型');
+        return;
+      }
+
+      setExportConfig(config);
+      setSelectedType(config.reimbursementTypes[0]);
+      setTypeModalOpen(true);
+    } catch (error) {
+      message.error('加载配置失败');
+    }
+  };
+
+  const handleTypeConfirm = async () => {
+    if (!selectedType) {
+      message.warning('请选择报销类型');
+      return;
+    }
+
+    setTypeModalOpen(false);
+
     const dir = await window.electronAPI.selectDirectory();
     if (!dir) return;
 
@@ -88,6 +125,8 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
         })),
         totalInvoiceAmount,
         totalReimbursement,
+        name: exportConfig.name.trim(),
+        reimbursementType: selectedType,
       });
 
       if (result.success) {
@@ -138,6 +177,24 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
           确认导出
         </Button>
       </Space>
+      <Modal
+        title="选择报销类型"
+        open={typeModalOpen}
+        onOk={handleTypeConfirm}
+        onCancel={() => setTypeModalOpen(false)}
+        okText="确认导出"
+        cancelText="取消"
+      >
+        <Radio.Group
+          value={selectedType}
+          onChange={(e) => setSelectedType(e.target.value)}
+          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+        >
+          {exportConfig?.reimbursementTypes?.map((type) => (
+            <Radio key={type} value={type}>{type}</Radio>
+          ))}
+        </Radio.Group>
+      </Modal>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { Table, Input, InputNumber, Button, Popconfirm, message } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
 import { isValidAmount } from '../lib/utils';
 
-export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete }) {
+export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete, selectedRowKeys, onSelectionChange }) {
   const handleFieldChange = (id, field, value) => {
     const updated = invoices.map((inv) => {
       if (inv.id === id) {
@@ -106,6 +106,11 @@ export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete 
       scroll={{ y: 400 }}
       size="middle"
       locale={{ emptyText: '请点击上方按钮选择发票文件' }}
+      rowSelection={selectedRowKeys !== undefined ? {
+        type: 'checkbox',
+        selectedRowKeys,
+        onChange: onSelectionChange,
+      } : undefined}
     />
   );
 }

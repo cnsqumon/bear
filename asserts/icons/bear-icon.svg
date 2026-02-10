@@ -1,0 +1,20 @@
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <!-- 超大横向椭圆熊脸 -->
+  <ellipse cx="128" cy="128" rx="90" ry="78" fill="#8B5A2B" stroke="#5D4037" stroke-width="2"/>
+
+  <!-- 耳朵 -->
+  <circle cx="70" cy="70" r="38" fill="#8B5A2B" stroke="#5D4037" stroke-width="2"/>
+  <circle cx="186" cy="70" r="38" fill="#8B5A2B" stroke="#5D4037" stroke-width="2"/>
+  <circle cx="70" cy="70" r="22" fill="#D2B48C"/>
+  <circle cx="186" cy="70" r="22" fill="#D2B48C"/>
+
+  <!-- 眼睛 -->
+  <circle cx="100" cy="122" r="12" fill="#FFFFFF"/>
+  <circle cx="156" cy="122" r="12" fill="#FFFFFF"/>
+  <circle cx="102" cy="124" r="6" fill="#000000"/>
+  <circle cx="154" cy="124" r="6" fill="#000000"/>
+
+  <!-- 鼻子 & 嘴 -->
+  <circle cx="128" cy="150" r="12" fill="#3E2723"/>
+  <path d="M106 168 Q128 182 150 168" stroke="#3E2723" fill="none" stroke-width="2" stroke-linecap="round"/>
+</svg>
