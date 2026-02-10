@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""
+PDF Text Extraction Bridge Script for Bear 报销助手
+
+Accepts a PDF file path as CLI argument, uses pdfplumber
+to extract invoice content (货物/服务名称) and amount (价税合计)
+from text-based (electronic) PDF invoices. Outputs JSON to stdout.
+
+Usage:
+    python ocr_bridge.py /path/to/invoice.pdf
+
+Exit codes:
+    0 - Success (including extraction failure returning null)
+    1 - File not found or unreadable
+    2 - pdfplumber import failure
+    3 - PDF parsing failure
+"""
+
+import json
+import sys
+import os
+import re
+
+
+def extract_text_from_pdf(pdf_path):
+    """Extract all text from the first page of a PDF using pdfplumber."""
+    try:
+        import pdfplumber
+    except ImportError as e:
+        print(f"pdfplumber import error: {e}", file=sys.stderr)
+        sys.exit(2)
+
+    try:
+        with pdfplumber.open(pdf_path) as pdf:
+            if not pdf.pages:
+                return None
+            page = pdf.pages[0]
+            text = page.extract_text()
+            return text
+    except Exception as e:
+        print(f"PDF parsing error: {e}", file=sys.stderr)
+        sys.exit(3)
+
+
+def clean_content_name(raw):
+    """Clean invoice content name: remove *category* prefix, trim whitespace."""
+    # e.g. "*餐饮服务*餐饮服务" -> "餐饮服务"
+    # e.g. "*信息技术服务*技术服务费" -> "技术服务费"
+    cleaned = re.sub(r"^\*[^*]*\*", "", raw).strip()
+    return cleaned if cleaned else raw.strip()
+
+
+def extract_invoice_fields(full_text):
+    """Extract invoiceContent and invoiceAmount from extracted PDF text."""
+    if not full_text:
+        return None, None
+
+    invoice_content = None
+    invoice_amount = None
+
+    lines = full_text.split("\n")
+
+    # Strategy 1: Find the item detail lines after the header row.
+    # Header row contains "项目名称" or "货物或应税劳务"
+    header_idx = None
+    for i, line in enumerate(lines):
+        if "项目名称" in line or "货物或应税劳务" in line or "服务名称" in line:
+            header_idx = i
+            break
+
+    if header_idx is not None:
+        # Collect all item lines between header and "合 计" / "合计" line
+        content_names = []
+        for j in range(header_idx + 1, len(lines)):
+            line = lines[j].strip()
+            if not line:
+                continue
+            # Stop at summary lines
+            if re.match(r"^合\s*计", line):
+                break
+            if "价税合计" in line:
+                break
+            # Extract the item name (项目名称) from the line.
+            # Typical formats:
+            #   "*餐饮服务*餐饮服务 次 1 108.91 108.91 1% 1.09"
+            #   "*信息技术服务*技术服务费 项 1 1000.00 1000.00 6% 60.00"
+            # Strategy: match the leading *category*name or Chinese text,
+            # stop before unit/quantity/price columns (single char + digits pattern)
+            match = re.match(r"^(\*[^*]*\*\S+|\S+)", line)
+            if match:
+                name = clean_content_name(match.group(1))
+                if name and not re.match(r"^[\d.,，￥¥%\s]+$", name):
+                    content_names.append(name)
+
+        if content_names:
+            invoice_content = "、".join(content_names)
+
+    # Extract invoice amount (价税合计)
+    amount_patterns = [
+        r"价税合计[（(]小写[)）][：:\s]*[¥￥]?\s*([\d,，.]+)",
+        r"价税合计[：:\s]*[¥￥]?\s*([\d,，.]+)",
+        r"小写[）)][：:\s]*[¥￥]?\s*([\d,，.]+)",
+    ]
+    for pattern in amount_patterns:
+        match = re.search(pattern, full_text)
+        if match:
+            amount_str = match.group(1).replace(",", "").replace("，", "")
+            try:
+                invoice_amount = float(amount_str)
+                break
+            except ValueError:
+                continue
+
+    # Fallback: look for amount near "价税合计" line
+    if invoice_amount is None:
+        for i, line in enumerate(lines):
+            if "价税合计" in line:
+                for j in range(max(0, i), min(i + 3, len(lines))):
+                    nums = re.findall(r"[¥￥]\s*([\d,，]+\.\d{2})", lines[j])
+                    if nums:
+                        amount_str = nums[-1].replace(",", "").replace("，", "")
+                        try:
+                            invoice_amount = float(amount_str)
+                            break
+                        except ValueError:
+                            continue
+                    nums = re.findall(r"(\d[\d,，]*\.\d{2})", lines[j])
+                    if nums:
+                        amount_str = nums[-1].replace(",", "").replace("，", "")
+                        try:
+                            val = float(amount_str)
+                            if val > 0:
+                                invoice_amount = val
+                                break
+                        except ValueError:
+                            continue
+                break
+
+    return invoice_content, invoice_amount
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage: ocr_bridge.py <pdf_file_path>", file=sys.stderr)
+        sys.exit(1)
+
+    pdf_path = sys.argv[1]
+
+    if not os.path.isfile(pdf_path):
+        print(f"File not found: {pdf_path}", file=sys.stderr)
+        sys.exit(1)
+
+    if not os.access(pdf_path, os.R_OK):
+        print(f"File not readable: {pdf_path}", file=sys.stderr)
+        sys.exit(1)
+
+    full_text = extract_text_from_pdf(pdf_path)
+    invoice_content, invoice_amount = extract_invoice_fields(full_text)
+
+    output = {
+        "invoiceContent": invoice_content,
+        "invoiceAmount": invoice_amount,
+    }
+    print(json.dumps(output, ensure_ascii=False))
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,98 +1,81 @@
+const path = require('path');
+const { execFile } = require('child_process');
+const { app } = require('electron');
 const fs = require('fs');
-const tencentcloud = require('tencentcloud-sdk-nodejs-ocr');
-const OcrClient = tencentcloud.ocr.v20181119.Client;
 
-function createClient(secretId, secretKey) {
-  return new OcrClient({
-    credential: { secretId, secretKey },
-    region: 'ap-guangzhou',
-    profile: {
-      httpProfile: { endpoint: 'ocr.tencentcloudapi.com' },
-    },
-  });
+const OCR_TIMEOUT_MS = 30000;
+
+function getOcrBridgePath() {
+  const isPackaged = app.isPackaged;
+  if (isPackaged) {
+    const exeName = process.platform === 'win32' ? 'ocr_bridge.exe' : 'ocr_bridge';
+    return path.join(process.resourcesPath, exeName);
+  }
+  return path.join(__dirname, '..', 'scripts', 'ocr_bridge.py');
 }
 
-function extractInvoiceContent(response) {
-  const items = response.Items || [];
-  if (items.length > 0) {
-    const names = items.map((item) => item.Name).filter(Boolean)
-      .map((name) => name.replace(/^\*[^*]*\*/g, ''));
-    if (names.length > 0) {
-      return names.join('、');
-    }
+function getOcrCommand() {
+  const bridgePath = getOcrBridgePath();
+  if (app.isPackaged) {
+    return { command: bridgePath, args: [] };
   }
-
-  const infos = response.VatInvoiceInfos || [];
-  const serviceEntry = infos.find(
-    (info) => info.Name === '货物或应税劳务、服务名称'
-  );
-  if (serviceEntry && serviceEntry.Value) {
-    return serviceEntry.Value.replace(/^\*[^*]*\*/g, '');
+  // Dev mode: prefer .venv Python if available
+  const venvPython = path.join(__dirname, '..', '.venv', 'bin', 'python3');
+  if (fs.existsSync(venvPython)) {
+    return { command: venvPython, args: [bridgePath] };
   }
-
-  return null;
+  return { command: 'python3', args: [bridgePath] };
 }
 
-function parseAmount(amountStr) {
-  if (!amountStr || typeof amountStr !== 'string') {
-    return null;
-  }
-  const cleaned = amountStr.replace(/[¥￥,，\s]/g, '');
-  const num = parseFloat(cleaned);
-  if (isNaN(num) || !isFinite(num)) {
-    return null;
-  }
-  return num;
-}
-
-function extractInvoiceAmount(response) {
-  const infos = response.VatInvoiceInfos || [];
-
-  const totalEntry = infos.find((info) => info.Name === '价税合计(小写)');
-  if (totalEntry && totalEntry.Value) {
-    const amount = parseAmount(totalEntry.Value);
-    if (amount !== null) {
-      return amount;
-    }
-  }
-
-  return null;
-}
-
-async function recognize(filePath, secretId, secretKey) {
-  let fileBuffer;
-  try {
-    fileBuffer = fs.readFileSync(filePath);
-  } catch (err) {
+async function recognize(filePath) {
+  if (!fs.existsSync(filePath)) {
     throw new Error(`文件读取失败: ${filePath}`);
   }
 
-  const base64Data = fileBuffer.toString('base64');
-  const client = createClient(secretId, secretKey);
+  const { command, args } = getOcrCommand();
+  const fullArgs = [...args, filePath];
 
-  let response;
-  try {
-    response = await client.VatInvoiceOCR({
-      ImageBase64: base64Data,
-      IsPdf: true,
-      PdfPageNumber: 1,
-    });
-  } catch (err) {
-    if (err.code && err.code.includes('AuthFailure')) {
-      throw err;
+  if (!app.isPackaged) {
+    // Dev mode: check bridge script exists
+    const bridgePath = getOcrBridgePath();
+    if (!fs.existsSync(bridgePath)) {
+      throw new Error('OCR 引擎不可用：bridge 脚本缺失');
     }
-    if (err.code === 'FailedOperation.ImageDecodeFailed' ||
-        err.code === 'FailedOperation.UnKnowError' ||
-        err.code === 'FailedOperation.OcrFailed') {
-      return { invoiceContent: null, invoiceAmount: null };
+  } else {
+    // Prod mode: check executable exists
+    const bridgePath = getOcrBridgePath();
+    if (!fs.existsSync(bridgePath)) {
+      throw new Error('OCR 引擎不可用：可执行文件缺失');
     }
-    throw err;
   }
 
-  const invoiceContent = extractInvoiceContent(response);
-  const invoiceAmount = extractInvoiceAmount(response);
+  return new Promise((resolve, reject) => {
+    execFile(command, fullArgs, { timeout: OCR_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (stderr) {
+        console.log('[OCR stderr]', stderr);
+      }
 
-  return { invoiceContent, invoiceAmount };
+      if (error) {
+        if (error.killed) {
+          reject(new Error('OCR 识别超时'));
+          return;
+        }
+        reject(new Error(`OCR 识别失败: ${error.message}`));
+        return;
+      }
+
+      try {
+        const result = JSON.parse(stdout.trim());
+        resolve({
+          invoiceContent: result.invoiceContent || null,
+          invoiceAmount: result.invoiceAmount !== undefined ? result.invoiceAmount : null,
+        });
+      } catch (parseErr) {
+        console.log('[OCR stdout]', stdout);
+        resolve({ invoiceContent: null, invoiceAmount: null });
+      }
+    });
+  });
 }
 
-module.exports = { recognize, parseAmount };
+module.exports = { recognize };

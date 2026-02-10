@@ -30,8 +30,23 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# Config secrets
-# User config (including OCR keys) is stored in app.getPath('userData')/user.config.json, not in project tree
+# Config
+# User config is stored in app.getPath('userData')/user.config.json, not in project tree
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# PyInstaller
+*.spec
+build/
+dist/
+
+# PaddleOCR models (downloaded at runtime)
+*.pdmodel
+*.pdiparams
 
 # Coverage
 coverage/

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Form, Input, Select, Switch, Button, Typography, Checkbox, Divider, message, Card, Space } from 'antd';
+import { Form, Input, Button, Typography, Checkbox, message, Card } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 
 const ALL_REIMBURSEMENT_TYPES = [
@@ -19,7 +19,7 @@ export default function SettingsPage({ onBack }) {
   useEffect(() => {
     async function loadConfig() {
       try {
-        const result = await window.electronAPI.loadOcrConfig();
+        const result = await window.electronAPI.loadConfig();
         if (result.success && result.data) {
           form.setFieldsValue(result.data);
         }
@@ -35,7 +35,7 @@ export default function SettingsPage({ onBack }) {
   const handleSave = async (values) => {
     setLoading(true);
     try {
-      const result = await window.electronAPI.saveOcrConfig(values);
+      const result = await window.electronAPI.saveConfig(values);
       if (result.success) {
         message.success('保存成功');
       } else {
@@ -71,16 +71,10 @@ export default function SettingsPage({ onBack }) {
             layout="vertical"
             onFinish={handleSave}
             initialValues={{
-              provider: 'tencent',
-              secretId: '',
-              secretKey: '',
-              autoOcr: false,
               name: '',
               reimbursementTypes: [...ALL_REIMBURSEMENT_TYPES],
             }}
           >
-            <Title level={5} style={{ marginTop: 0 }}>基本信息</Title>
-
             <Form.Item
               label="姓名"
               name="name"
@@ -95,42 +89,6 @@ export default function SettingsPage({ onBack }) {
               extra="导出时仅展示已勾选的报销类型"
             >
               <Checkbox.Group options={ALL_REIMBURSEMENT_TYPES} />
-            </Form.Item>
-
-            <Divider />
-
-            <Title level={5} style={{ marginTop: 0 }}>OCR 服务配置</Title>
-
-            <Form.Item
-              label="OCR 服务商"
-              name="provider"
-            >
-              <Select>
-                <Select.Option value="tencent">腾讯云</Select.Option>
-              </Select>
-            </Form.Item>
-
-            <Form.Item
-              label="SecretId"
-              name="secretId"
-            >
-              <Input placeholder="请输入腾讯云 SecretId" />
-            </Form.Item>
-
-            <Form.Item
-              label="SecretKey"
-              name="secretKey"
-            >
-              <Input.Password placeholder="请输入腾讯云 SecretKey" />
-            </Form.Item>
-
-            <Form.Item
-              label="自动 OCR 识别"
-              name="autoOcr"
-              valuePropName="checked"
-              extra="开启后，选择文件时将自动对缺少信息的发票发起 OCR 识别"
-            >
-              <Switch />
             </Form.Item>
 
             <Form.Item>
