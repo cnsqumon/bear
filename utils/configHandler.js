@@ -10,10 +10,6 @@ const ALL_REIMBURSEMENT_TYPES = [
 ];
 
 const DEFAULT_CONFIG = {
-  provider: 'tencent',
-  secretId: '',
-  secretKey: '',
-  autoOcr: false,
   name: '',
   reimbursementTypes: [...ALL_REIMBURSEMENT_TYPES],
 };
@@ -42,9 +38,4 @@ async function saveConfig(config) {
   await fse.writeJson(configPath, config, { spaces: 2 });
 }
 
-function isConfigured(config) {
-  return config.secretId && config.secretId.trim() !== '' &&
-         config.secretKey && config.secretKey.trim() !== '';
-}
-
-module.exports = { loadConfig, saveConfig, isConfigured, DEFAULT_CONFIG, ALL_REIMBURSEMENT_TYPES };
+module.exports = { loadConfig, saveConfig, DEFAULT_CONFIG, ALL_REIMBURSEMENT_TYPES };

@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { Button, Typography, Popconfirm, Modal, Input, message } from 'antd';
 import { FolderOpenOutlined, SettingOutlined, ClearOutlined, EditOutlined } from '@ant-design/icons';
 import SettingsPage from '../components/SettingsPage';
-import OcrButton from '../components/OcrButton';
 import InvoiceTable from '../components/InvoiceTable';
 import SummaryBar from '../components/SummaryBar';
 import AllocationPanel from '../components/AllocationPanel';
@@ -19,13 +18,74 @@ export default function Home() {
   const [selectedRowKeys, setSelectedRowKeys] = useState([]);
   const [batchEditOpen, setBatchEditOpen] = useState(false);
   const [batchEditValue, setBatchEditValue] = useState('');
-  const ocrButtonRef = useRef(null);
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState({ current: 0, total: 0 });
+  const abortRef = useRef(false);
 
   const handleReset = () => {
     setInvoices([]);
     setSelectedRowKeys([]);
     setAllocationKey((k) => k + 1);
   };
+
+  const runAutoOcr = useCallback(async (allInvoices) => {
+    if (!window.electronAPI) return;
+
+    const pending = allInvoices.filter(
+      (inv) => inv.invoiceContent === '' && inv.invoiceAmount === null
+    );
+    if (pending.length === 0) return;
+
+    setOcrLoading(true);
+    setOcrProgress({ current: 0, total: pending.length });
+    abortRef.current = false;
+
+    let successCount = 0;
+    let failCount = 0;
+    const updatedInvoices = [...allInvoices];
+
+    for (let i = 0; i < pending.length; i++) {
+      if (abortRef.current) break;
+
+      setOcrProgress({ current: i + 1, total: pending.length });
+
+      const inv = pending[i];
+      try {
+        const result = await window.electronAPI.ocrRecognize(inv.filePath);
+        if (result.success && result.data) {
+          const idx = updatedInvoices.findIndex((item) => item.id === inv.id);
+          if (idx !== -1) {
+            if (updatedInvoices[idx].invoiceContent === '' && result.data.invoiceContent) {
+              updatedInvoices[idx] = { ...updatedInvoices[idx], invoiceContent: result.data.invoiceContent };
+            }
+            if (updatedInvoices[idx].invoiceAmount === null && result.data.invoiceAmount !== null) {
+              updatedInvoices[idx] = { ...updatedInvoices[idx], invoiceAmount: result.data.invoiceAmount };
+            }
+          }
+          successCount++;
+        } else {
+          failCount++;
+        }
+      } catch (error) {
+        failCount++;
+      }
+    }
+
+    setOcrLoading(false);
+    setInvoices(updatedInvoices);
+
+    if (failCount === 0) {
+      message.success(`识别完成：成功 ${successCount} 张`);
+    } else {
+      message.warning(`识别完成：成功 ${successCount} 张，失败 ${failCount} 张`);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current = true;
+    };
+  }, []);
 
   const handleBatchEdit = () => {
     setBatchEditValue('');
@@ -77,24 +137,9 @@ export default function Home() {
       setInvoices(allInvoices);
       message.success(`已添加 ${newInvoices.length} 个文件`);
 
-      if (window.electronAPI) {
-        try {
-          const configResult = await window.electronAPI.loadOcrConfig();
-          if (configResult.success && configResult.data.autoOcr) {
-            if (configResult.data.secretId && configResult.data.secretKey) {
-              setTimeout(() => {
-                if (ocrButtonRef.current) {
-                  ocrButtonRef.current.triggerOcr(allInvoices);
-                }
-              }, 100);
-            } else {
-              message.warning('OCR 服务未配置，请先前往设置页面配置');
-            }
-          }
-        } catch (error) {
-          // auto-OCR config check failed silently
-        }
-      }
+      setTimeout(() => {
+        runAutoOcr(allInvoices);
+      }, 100);
     } catch (error) {
       message.error(`选择文件失败: ${error.message}`);
     }
@@ -143,11 +188,6 @@ export default function Home() {
             >
               选择文件
             </Button>
-            <OcrButton
-              ref={ocrButtonRef}
-              invoices={invoices}
-              onOcrComplete={(updated) => setInvoices(updated)}
-            />
             <Button
               icon={<EditOutlined />}
               onClick={handleBatchEdit}
@@ -217,6 +257,49 @@ export default function Home() {
             placeholder="请输入开票内容"
           />
         </Modal>
+
+        {ocrLoading && (
+          <div
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'rgba(0, 0, 0, 0.45)',
+              zIndex: 9999,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <div
+              style={{
+                background: '#fff',
+                borderRadius: 8,
+                padding: '32px 48px',
+                textAlign: 'center',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+              }}
+            >
+              <div className="ant-spin ant-spin-lg ant-spin-spinning" style={{ marginBottom: 16 }}>
+                <span className="ant-spin-dot ant-spin-dot-spin">
+                  <i className="ant-spin-dot-item"></i>
+                  <i className="ant-spin-dot-item"></i>
+                  <i className="ant-spin-dot-item"></i>
+                  <i className="ant-spin-dot-item"></i>
+                </span>
+              </div>
+              <div style={{ fontSize: 16, color: '#333' }}>
+                正在识别第 {ocrProgress.current}/{ocrProgress.total} 张...
+              </div>
+              <div style={{ fontSize: 13, color: '#999', marginTop: 8 }}>
+                请勿进行其他操作
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

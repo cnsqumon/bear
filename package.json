@@ -24,6 +24,13 @@
       "node_modules/**/*",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "extraResources/",
+        "to": ".",
+        "filter": ["ocr_bridge", "ocr_bridge.exe"]
+      }
+    ],
     "directories": {
       "output": "release"
     },
@@ -42,8 +49,7 @@
     "fs-extra": "^11.0.0",
     "next": "^14.0.0",
     "react": "^18.0.0",
-    "react-dom": "^18.0.0",
-    "tencentcloud-sdk-nodejs-ocr": "^4.1.185"
+    "react-dom": "^18.0.0"
   },
   "devDependencies": {
     "autoprefixer": "^10.0.0",

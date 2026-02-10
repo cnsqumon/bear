@@ -19,8 +19,8 @@
 
 **Purpose**: Create new files and install dependencies needed by all user stories
 
-- [ ] T001 Create PaddleOCR Python bridge script in scripts/ocr_bridge.py — accepts PDF file path as CLI arg, uses PP-Structure KIE to extract invoiceContent and invoiceAmount, outputs JSON to stdout. Use pdf2image to convert PDF first page to image. Handle errors with non-zero exit codes per contracts/ipc-contracts.md
-- [ ] T002 Remove `tencentcloud-sdk-nodejs-ocr` dependency from package.json
+- [x] T001 Create PaddleOCR Python bridge script in scripts/ocr_bridge.py — accepts PDF file path as CLI arg, uses PP-Structure KIE to extract invoiceContent and invoiceAmount, outputs JSON to stdout. Use pdf2image to convert PDF first page to image. Handle errors with non-zero exit codes per contracts/ipc-contracts.md
+- [x] T002 Remove `tencentcloud-sdk-nodejs-ocr` dependency from package.json
 
 ---
 
@@ -30,8 +30,8 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T003 Rewrite utils/ocrHandler.js — replace Tencent Cloud API call with `child_process.execFile()` calling the PaddleOCR bridge executable. Use `app.isPackaged` to resolve executable path (dev: `scripts/ocr_bridge.py` via `python`; prod: `process.resourcesPath/ocr_bridge`). Add `.exe` suffix on Windows. Set 30s timeout. Parse stdout JSON. Return `{ invoiceContent, invoiceAmount }` on success, `{ invoiceContent: null, invoiceAmount: null }` on failure. Log stderr to console
-- [ ] T004 Modify utils/configHandler.js — remove `provider`, `secretId`, `secretKey`, `autoOcr` from `DEFAULT_CONFIG`. Keep only `name` and `reimbursementTypes`. Existing config files with old fields will be naturally ignored via spread merge
+- [x] T003 Rewrite utils/ocrHandler.js — replace Tencent Cloud API call with `child_process.execFile()` calling the PaddleOCR bridge executable. Use `app.isPackaged` to resolve executable path (dev: `scripts/ocr_bridge.py` via `python`; prod: `process.resourcesPath/ocr_bridge`). Add `.exe` suffix on Windows. Set 30s timeout. Parse stdout JSON. Return `{ invoiceContent, invoiceAmount }` on success, `{ invoiceContent: null, invoiceAmount: null }` on failure. Log stderr to console
+- [x] T004 Modify utils/configHandler.js — remove `provider`, `secretId`, `secretKey`, `autoOcr` from `DEFAULT_CONFIG`. Keep only `name` and `reimbursementTypes`. Existing config files with old fields will be naturally ignored via spread merge
 
 **Checkpoint**: Backend OCR engine replaced. `ocrHandler.recognize(filePath)` now calls local PaddleOCR. Config no longer contains OCR fields.
 
@@ -45,10 +45,10 @@
 
 ### Implementation for User Story 1
 
-- [ ] T005 [US1] Modify main/main.js — simplify `ocr-recognize` IPC handler: remove config check (`isConfigured`), directly call `recognize(filePath)` from ocrHandler.js, return result per IPC contract. Remove `ocr-config-load` and `ocr-config-save` handlers that reference OCR-specific fields (keep config load/save but they now return simplified config)
-- [ ] T006 [US1] Modify main/preload.js — remove `loadOcrConfig` and `saveOcrConfig` from `contextBridge.exposeInMainWorld()`. Keep `ocrRecognize`. Add new `loadConfig` and `saveConfig` methods if renaming is desired, or keep existing names with simplified payloads
-- [ ] T007 [US1] Modify src/app/page.js — remove `OcrButton` import and `<OcrButton>` JSX from render. Remove `ocrButtonRef`. In `handleSelectFiles`, after adding new invoices to state, implement inline auto-OCR logic: filter invoices where `invoiceContent === '' && invoiceAmount === null`, loop through them calling `window.electronAPI.ocrRecognize(filePath)` sequentially, update each invoice's `invoiceContent` and `invoiceAmount` in state as results arrive. Show progress (第 N/M 张) via message or inline indicator. Handle errors gracefully (set null for failed invoices, continue batch). For append imports (FR-012), only OCR new invoices that lack results
-- [ ] T008 [US1] Delete src/components/OcrButton.jsx — this component is no longer needed since OCR triggers automatically on file import
+- [x] T005 [US1] Modify main/main.js — simplify `ocr-recognize` IPC handler: remove config check (`isConfigured`), directly call `recognize(filePath)` from ocrHandler.js, return result per IPC contract. Remove `ocr-config-load` and `ocr-config-save` handlers that reference OCR-specific fields (keep config load/save but they now return simplified config)
+- [x] T006 [US1] Modify main/preload.js — remove `loadOcrConfig` and `saveOcrConfig` from `contextBridge.exposeInMainWorld()`. Keep `ocrRecognize`. Add new `loadConfig` and `saveConfig` methods if renaming is desired, or keep existing names with simplified payloads
+- [x] T007 [US1] Modify src/app/page.js — remove `OcrButton` import and `<OcrButton>` JSX from render. Remove `ocrButtonRef`. In `handleSelectFiles`, after adding new invoices to state, implement inline auto-OCR logic: filter invoices where `invoiceContent === '' && invoiceAmount === null`, loop through them calling `window.electronAPI.ocrRecognize(filePath)` sequentially, update each invoice's `invoiceContent` and `invoiceAmount` in state as results arrive. Show progress (第 N/M 张) via message or inline indicator. Handle errors gracefully (set null for failed invoices, continue batch). For append imports (FR-012), only OCR new invoices that lack results
+- [x] T008 [US1] Delete src/components/OcrButton.jsx — this component is no longer needed since OCR triggers automatically on file import
 
 **Checkpoint**: User Story 1 complete. File import triggers auto-OCR. No manual OCR button. Progress displayed. Failures don't block batch.
 
@@ -62,7 +62,7 @@
 
 ### Implementation for User Story 2
 
-- [ ] T009 [US2] Modify src/components/SettingsPage.jsx — remove OCR provider select, SecretId input, SecretKey input, and autoOcr toggle switch. Keep only name input and reimbursementTypes configuration. Update `loadOcrConfig`/`saveOcrConfig` calls to match simplified config (no OCR fields). Remove any OCR-related state variables and validation logic
+- [x] T009 [US2] Modify src/components/SettingsPage.jsx — remove OCR provider select, SecretId input, SecretKey input, and autoOcr toggle switch. Keep only name input and reimbursementTypes configuration. Update `loadOcrConfig`/`saveOcrConfig` calls to match simplified config (no OCR fields). Remove any OCR-related state variables and validation logic
 
 **Checkpoint**: User Story 2 complete. Settings page shows only name and reimbursement types. No OCR config UI anywhere.
 
@@ -76,9 +76,9 @@
 
 ### Implementation for User Story 3
 
-- [ ] T010 [US3] Create pyinstaller/ocr_bridge.spec — PyInstaller spec file for `--onefile` build of scripts/ocr_bridge.py. Include PaddleOCR model files and poppler binaries as data files. Configure for cross-platform (separate builds on macOS and Windows)
-- [ ] T011 [US3] Modify package.json — add electron-builder `extraResources` configuration to include the PyInstaller-built `ocr_bridge` executable (platform-specific: `ocr_bridge` for macOS, `ocr_bridge.exe` for Windows) in the packaged app's resources directory
-- [ ] T012 [US3] Verify utils/ocrHandler.js production path resolution — ensure `app.isPackaged` branch correctly resolves to `path.join(process.resourcesPath, 'ocr_bridge')` with platform-specific `.exe` suffix. Test that error message "OCR 引擎不可用：可执行文件缺失" is shown when executable is missing
+- [x] T010 [US3] Create pyinstaller/build_ocr_bridge.py — PyInstaller spec file for `--onefile` build of scripts/ocr_bridge.py. Include PaddleOCR model files and poppler binaries as data files. Configure for cross-platform (separate builds on macOS and Windows)
+- [x] T011 [US3] Modify package.json — add electron-builder `extraResources` configuration to include the PyInstaller-built `ocr_bridge` executable (platform-specific: `ocr_bridge` for macOS, `ocr_bridge.exe` for Windows) in the packaged app's resources directory
+- [x] T012 [US3] Verify utils/ocrHandler.js production path resolution — ensure `app.isPackaged` branch correctly resolves to `path.join(process.resourcesPath, 'ocr_bridge')` with platform-specific `.exe` suffix. Test that error message "OCR 引擎不可用：可执行文件缺失" is shown when executable is missing
 
 **Checkpoint**: User Story 3 complete. PyInstaller config ready. Electron packaging includes OCR executable. Users on fresh machines can use OCR without Python.
 
@@ -88,9 +88,9 @@
 
 **Purpose**: Cleanup and improvements that affect multiple user stories
 
-- [ ] T013 [P] Remove all Tencent Cloud OCR references from codebase — search for `tencentcloud`, `VatInvoiceOCR`, `SecretId`, `SecretKey` across all files and remove any remaining references
-- [ ] T014 [P] Update README.md — document PaddleOCR migration, new development prerequisites (Python 3.9+, PaddleOCR, poppler), and updated build/package instructions
-- [ ] T015 Run quickstart.md validation — follow quickstart.md steps end-to-end on macOS to verify complete workflow works
+- [x] T013 [P] Remove all Tencent Cloud OCR references from codebase — search for `tencentcloud`, `VatInvoiceOCR`, `SecretId`, `SecretKey` across all files and remove any remaining references
+- [x] T014 [P] Update README.md — document PaddleOCR migration, new development prerequisites (Python 3.9+, PaddleOCR, poppler), and updated build/package instructions
+- [x] T015 Run quickstart.md validation — follow quickstart.md steps end-to-end on macOS to verify complete workflow works
 
 ---
 

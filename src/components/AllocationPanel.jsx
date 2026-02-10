@@ -68,7 +68,7 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
     }
 
     try {
-      const configResult = await window.electronAPI.loadOcrConfig();
+      const configResult = await window.electronAPI.loadConfig();
       if (!configResult.success) {
         message.error('加载配置失败');
         return;
