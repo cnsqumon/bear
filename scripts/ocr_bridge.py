@@ -7,7 +7,14 @@ to extract invoice content (货物/服务名称) and amount (价税合计)
 from text-based (electronic) PDF invoices. Outputs JSON to stdout.
 
 Usage:
-    python ocr_bridge.py /path/to/invoice.pdf
+    python ocr_bridge.py /path/to/invoice.pdf       # single-file mode
+    python ocr_bridge.py --service                   # long-running service mode
+
+Service mode protocol:
+    - Reads one file path per line from stdin
+    - Writes one JSON object per line to stdout
+    - Send "EXIT" to gracefully shut down
+    - Each response includes an "ok" field for error handling
 
 Exit codes:
     0 - Success (including extraction failure returning null)
@@ -27,13 +34,17 @@ if sys.stdout.encoding != 'utf-8':
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 if sys.stderr.encoding != 'utf-8':
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
+if hasattr(sys.stdin, 'buffer'):
+    sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding='utf-8')
 
 
-def extract_text_from_pdf(pdf_path):
+def extract_text_from_pdf(pdf_path, service_mode=False):
     """Extract all text from the first page of a PDF using pdfplumber."""
     try:
         import pdfplumber
     except ImportError as e:
+        if service_mode:
+            raise RuntimeError(f"pdfplumber import error: {e}")
         print(f"pdfplumber import error: {e}", file=sys.stderr)
         sys.exit(2)
 
@@ -45,6 +56,8 @@ def extract_text_from_pdf(pdf_path):
             text = page.extract_text()
             return text
     except Exception as e:
+        if service_mode:
+            raise RuntimeError(f"PDF parsing error: {e}")
         print(f"PDF parsing error: {e}", file=sys.stderr)
         sys.exit(3)
 
@@ -146,9 +159,57 @@ def extract_invoice_fields(full_text):
     return invoice_content, invoice_amount
 
 
+def process_single_file(pdf_path):
+    """Process a single PDF file and return result dict."""
+    if not os.path.isfile(pdf_path):
+        return {"ok": False, "error": f"File not found: {pdf_path}"}
+    if not os.access(pdf_path, os.R_OK):
+        return {"ok": False, "error": f"File not readable: {pdf_path}"}
+
+    try:
+        full_text = extract_text_from_pdf(pdf_path, service_mode=True)
+        invoice_content, invoice_amount = extract_invoice_fields(full_text)
+        return {
+            "ok": True,
+            "invoiceContent": invoice_content,
+            "invoiceAmount": invoice_amount,
+        }
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def run_service():
+    """Long-running service mode: read file paths from stdin, write JSON to stdout."""
+    # Pre-import pdfplumber once at startup
+    try:
+        import pdfplumber  # noqa: F401
+    except ImportError as e:
+        err = json.dumps({"ok": False, "error": f"pdfplumber import error: {e}"}, ensure_ascii=False)
+        print(err, flush=True)
+        sys.exit(2)
+
+    # Signal ready
+    print(json.dumps({"ok": True, "status": "ready"}), flush=True)
+
+    for line in sys.stdin:
+        pdf_path = line.strip()
+        if not pdf_path:
+            continue
+        if pdf_path.upper() == "EXIT":
+            break
+
+        result = process_single_file(pdf_path)
+        print(json.dumps(result, ensure_ascii=False), flush=True)
+
+
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--service":
+        run_service()
+        sys.exit(0)
+
     if len(sys.argv) < 2:
         print("Usage: ocr_bridge.py <pdf_file_path>", file=sys.stderr)
+        print("       ocr_bridge.py --service", file=sys.stderr)
         sys.exit(1)
 
     pdf_path = sys.argv[1]

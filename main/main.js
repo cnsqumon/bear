@@ -3,7 +3,7 @@ const path = require('path');
 const { allocate } = require('../utils/allocationHandler');
 const { createZipExport } = require('../utils/zipHandler');
 const { loadConfig, saveConfig } = require('../utils/configHandler');
-const { recognize } = require('../utils/ocrHandler');
+const { recognize, startService, stopService } = require('../utils/ocrHandler');
 
 let mainWindow;
 
@@ -30,6 +30,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   createWindow();
+  startService();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -42,6 +43,10 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
+});
+
+app.on('will-quit', () => {
+  stopService();
 });
 
 ipcMain.handle('select-files', async () => {
