@@ -33,6 +33,10 @@ def main():
         "--specpath", script_dir,
         "--clean",
         "--noconfirm",
+        "--noupx",
+        "--exclude-module", "PIL.ImageShow",
+        "--exclude-module", "PIL.ImageQt",
+        "--exclude-module", "PIL.ImageTk",
         bridge_script,
     ]
 

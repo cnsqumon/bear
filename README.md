@@ -48,19 +48,47 @@ npm run electron:dev
 
 ## 构建
 
+### 本地构建
+
 ```bash
 # 构建静态导出
 npm run build
 
 # 打包 OCR 可执行文件（需在目标平台上执行）
-pip install pyinstaller
-python pyinstaller/build_ocr_bridge.py
+.venv/bin/pip install pyinstaller
+.venv/bin/python pyinstaller/build_ocr_bridge.py
 
 # 打包桌面应用
 npm run package        # 当前平台
 npm run package:win    # Windows
 npm run package:mac    # macOS
 ```
+
+### 自动化构建（GitHub Actions）
+
+项目配置了 GitHub Actions 自动化构建，支持 macOS 和 Windows 双平台：
+
+#### 手动触发构建
+1. 进入 GitHub 项目的 **Actions** 页面
+2. 选择 **Build Bear App** 工作流
+3. 点击 **Run workflow**
+4. 选择构建平台：
+   - `all`: 同时构建 macOS 和 Windows 版本
+   - `mac`: 仅构建 macOS 版本
+   - `win`: 仅构建 Windows 版本
+
+#### 自动发布构建
+推送版本标签时自动构建并发布：
+```bash
+git tag v1.3.0
+git push origin v1.3.0
+```
+
+#### 构建产物
+- **macOS**: `报销助手-{version}-arm64.dmg`
+- **Windows**: `报销助手-Setup-{version}.exe`
+
+构建完成后会自动创建 GitHub Release 并上传安装包。
 
 ## 项目结构
 
