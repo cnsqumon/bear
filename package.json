@@ -40,7 +40,14 @@
     },
     "mac": {
       "target": "dmg",
-      "icon": "asserts/icons/bear-icon.icns"
+      "icon": "asserts/icons/bear-icon.icns",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "dmg": {
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}"
     }
   },
   "dependencies": {
