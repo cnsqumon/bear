@@ -1,7 +1,7 @@
 {
   "name": "bear",
   "version": "1.0.0",
-  "description": "发票批量重命名跨平台轻量桌面程序",
+  "description": "报销助手跨平台轻量桌面程序",
   "main": "main/main.js",
   "scripts": {
     "dev": "next dev",
@@ -14,7 +14,7 @@
   },
   "build": {
     "appId": "com.bear.invoice-rename",
-    "productName": "Bear 发票重命名",
+    "productName": "报销助手",
     "asar": true,
     "files": [
       "main/**/*",
@@ -39,7 +39,8 @@
     "fs-extra": "^11.0.0",
     "next": "^14.0.0",
     "react": "^18.0.0",
-    "react-dom": "^18.0.0"
+    "react-dom": "^18.0.0",
+    "tencentcloud-sdk-nodejs-ocr": "^4.1.185"
   },
   "devDependencies": {
     "autoprefixer": "^10.0.0",

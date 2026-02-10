@@ -31,7 +31,7 @@ Thumbs.db
 npm-debug.log*
 
 # Config secrets
-config/ocr.config.js
+# User config (including OCR keys) is stored in app.getPath('userData')/user.config.json, not in project tree
 
 # Coverage
 coverage/
