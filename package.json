@@ -1,6 +1,6 @@
 {
   "name": "bear",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "报销助手",
   "main": "main/main.js",
   "scripts": {
@@ -41,13 +41,13 @@
     "mac": {
       "target": "dmg",
       "icon": "asserts/icons/bear-icon.icns",
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "${name}-${version}-${arch}.${ext}"
     },
     "dmg": {
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "${name}-${version}-${arch}.${ext}"
     },
     "nsis": {
-      "artifactName": "${productName}-Setup-${version}.${ext}"
+      "artifactName": "${name}-Setup-${version}.${ext}"
     }
   },
   "dependencies": {
