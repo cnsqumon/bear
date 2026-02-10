@@ -39,7 +39,7 @@ if hasattr(sys.stdin, 'buffer'):
 
 
 def extract_text_from_pdf(pdf_path, service_mode=False):
-    """Extract all text from the first page of a PDF using pdfplumber."""
+    """Extract all text from all pages of a PDF using pdfplumber."""
     try:
         import pdfplumber
     except ImportError as e:
@@ -51,10 +51,13 @@ def extract_text_from_pdf(pdf_path, service_mode=False):
     try:
         with pdfplumber.open(pdf_path) as pdf:
             if not pdf.pages:
-                return None
-            page = pdf.pages[0]
-            text = page.extract_text()
-            return text
+                return []
+            texts = []
+            for page in pdf.pages:
+                page_text = page.extract_text()
+                if page_text:
+                    texts.append(page_text)
+            return texts
     except Exception as e:
         if service_mode:
             raise RuntimeError(f"PDF parsing error: {e}")
@@ -70,52 +73,70 @@ def clean_content_name(raw):
     return cleaned if cleaned else raw.strip()
 
 
-def extract_invoice_fields(full_text):
-    """Extract invoiceContent and invoiceAmount from extracted PDF text."""
-    if not full_text:
-        return None, None
+def _extract_items_from_page(page_text):
+    """Extract item names from a single page of invoice text."""
+    items = []
+    lines = page_text.split("\n")
 
-    invoice_content = None
-    invoice_amount = None
-
-    lines = full_text.split("\n")
-
-    # Strategy 1: Find the item detail lines after the header row.
-    # Header row contains "项目名称" or "货物或应税劳务"
     header_idx = None
     for i, line in enumerate(lines):
         if "项目名称" in line or "货物或应税劳务" in line or "服务名称" in line:
             header_idx = i
             break
 
-    if header_idx is not None:
-        # Collect all item lines between header and "合 计" / "合计" line
-        content_names = []
-        for j in range(header_idx + 1, len(lines)):
-            line = lines[j].strip()
-            if not line:
-                continue
-            # Stop at summary lines
-            if re.match(r"^合\s*计", line):
-                break
-            if "价税合计" in line:
-                break
-            # Extract the item name (项目名称) from the line.
-            # Typical formats:
-            #   "*餐饮服务*餐饮服务 次 1 108.91 108.91 1% 1.09"
-            #   "*信息技术服务*技术服务费 项 1 1000.00 1000.00 6% 60.00"
-            # Strategy: match the leading *category*name or Chinese text,
-            # stop before unit/quantity/price columns (single char + digits pattern)
-            match = re.match(r"^(\*[^*]*\*\S+|\S+)", line)
-            if match:
-                name = clean_content_name(match.group(1))
-                if name and not re.match(r"^[\d.,，￥¥%\s]+$", name):
-                    content_names.append(name)
+    if header_idx is None:
+        return items
 
-        if content_names:
-            invoice_content = "、".join(content_names)
+    for j in range(header_idx + 1, len(lines)):
+        line = lines[j].strip()
+        if not line:
+            continue
+        # Stop at summary lines
+        if re.match(r"^[小合]\s*计", line):
+            break
+        if "价税合计" in line:
+            break
+        # Extract the item name (项目名称) from the line.
+        # Typical formats:
+        #   "*餐饮服务*餐饮服务 次 1 108.91 108.91 1% 1.09"
+        #   "*信息技术服务*技术服务费 项 1 1000.00 1000.00 6% 60.00"
+        # Strategy: match the leading *category*name or Chinese text,
+        # stop before unit/quantity/price columns (single char + digits pattern)
+        match = re.match(r"^(\*[^*]*\*\S+|\S+)", line)
+        if match:
+            name = clean_content_name(match.group(1))
+            if name and not re.match(r"^[\d.,，￥¥%\s]+$", name):
+                items.append(name)
 
-    # Extract invoice amount (价税合计)
+    return items
+
+
+def extract_invoice_fields(page_texts):
+    """Extract invoiceContent and invoiceAmount from per-page PDF texts."""
+    if not page_texts:
+        return None, None
+
+    invoice_content = None
+    invoice_amount = None
+
+    # Collect item names from each page independently
+    all_names = []
+    for page_text in page_texts:
+        all_names.extend(_extract_items_from_page(page_text))
+
+    if all_names:
+        seen = set()
+        unique_names = []
+        for n in all_names:
+            if n not in seen:
+                seen.add(n)
+                unique_names.append(n)
+        invoice_content = "、".join(unique_names)
+
+    # Extract invoice amount (价税合计) from full concatenated text
+    full_text = "\n".join(page_texts)
+    lines = full_text.split("\n")
+
     amount_patterns = [
         r"价税合计[（(]小写[)）][：:\s]*[¥￥]?\s*([\d,，.]+)",
         r"价税合计[：:\s]*[¥￥]?\s*([\d,，.]+)",
@@ -167,8 +188,8 @@ def process_single_file(pdf_path):
         return {"ok": False, "error": f"File not readable: {pdf_path}"}
 
     try:
-        full_text = extract_text_from_pdf(pdf_path, service_mode=True)
-        invoice_content, invoice_amount = extract_invoice_fields(full_text)
+        page_texts = extract_text_from_pdf(pdf_path, service_mode=True)
+        invoice_content, invoice_amount = extract_invoice_fields(page_texts)
         return {
             "ok": True,
             "invoiceContent": invoice_content,
@@ -222,8 +243,8 @@ def main():
         print(f"File not readable: {pdf_path}", file=sys.stderr)
         sys.exit(1)
 
-    full_text = extract_text_from_pdf(pdf_path)
-    invoice_content, invoice_amount = extract_invoice_fields(full_text)
+    page_texts = extract_text_from_pdf(pdf_path)
+    invoice_content, invoice_amount = extract_invoice_fields(page_texts)
 
     output = {
         "invoiceContent": invoice_content,
