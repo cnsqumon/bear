@@ -50,7 +50,7 @@ async function recognize(filePath) {
   }
 
   return new Promise((resolve, reject) => {
-    execFile(command, fullArgs, { timeout: OCR_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(command, fullArgs, { timeout: OCR_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024, encoding: 'utf-8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, (error, stdout, stderr) => {
       if (stderr) {
         console.log('[OCR stderr]', stderr);
       }

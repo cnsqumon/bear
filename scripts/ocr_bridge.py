@@ -20,6 +20,13 @@ import json
 import sys
 import os
 import re
+import io
+
+# Force UTF-8 output on Windows (default is GBK/cp936)
+if sys.stdout.encoding != 'utf-8':
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+if sys.stderr.encoding != 'utf-8':
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
 
 def extract_text_from_pdf(pdf_path):
