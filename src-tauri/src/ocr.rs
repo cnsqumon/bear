@@ -6,7 +6,8 @@ use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 use tokio::time::{timeout, Duration};
 
-const OCR_TIMEOUT_MS: u64 = 15000;
+const OCR_TIMEOUT_MS: u64 = 60000;
+const OCR_START_RETRIES: u32 = 3;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OcrResult {
@@ -135,81 +136,94 @@ impl OcrState {
         };
 
         let (command, args) = Self::get_ocr_command(&bridge_path);
-        eprintln!("[OCR] Starting service: {} {}", command, args.join(" "));
 
-        let mut child = match Command::new(&command)
-            .args(&args)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .env("PYTHONIOENCODING", "utf-8")
-            .spawn()
-        {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("[OCR] Failed to start service: {}", e);
-                return;
-            }
-        };
+        for attempt in 1..=OCR_START_RETRIES {
+            eprintln!("[OCR] Starting service (attempt {}/{}): {} {}", attempt, OCR_START_RETRIES, command, args.join(" "));
 
-        let stdin = child.stdin.take().expect("Failed to get stdin");
-        let stdout = child.stdout.take().expect("Failed to get stdout");
-        let stderr = child.stderr.take().expect("Failed to get stderr");
-
-        // Spawn stderr reader
-        tokio::spawn(async move {
-            let mut reader = BufReader::new(stderr);
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match reader.read_line(&mut line).await {
-                    Ok(0) => break,
-                    Ok(_) => eprintln!("[OCR stderr] {}", line.trim()),
-                    Err(_) => break,
-                }
-            }
-        });
-
-        let reader = BufReader::new(stdout);
-        let mut service = ServiceInner {
-            child,
-            stdin,
-            reader,
-            ready: false,
-        };
-
-        // Wait for ready signal
-        let wait_result = timeout(Duration::from_millis(OCR_TIMEOUT_MS), async {
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match service.reader.read_line(&mut line).await {
-                    Ok(0) => return false,
-                    Ok(_) => {
-                        if let Ok(resp) = serde_json::from_str::<OcrResponse>(line.trim()) {
-                            if resp.status.as_deref() == Some("ready") {
-                                return true;
-                            }
-                        }
-                        eprintln!("[OCR stdout] {}", line.trim());
+            let mut child = match Command::new(&command)
+                .args(&args)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .env("PYTHONIOENCODING", "utf-8")
+                .spawn()
+            {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("[OCR] Failed to start service: {}", e);
+                    if attempt < OCR_START_RETRIES {
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                        continue;
                     }
-                    Err(_) => return false,
+                    return;
                 }
-            }
-        })
-        .await;
+            };
 
-        match wait_result {
-            Ok(true) => {
-                eprintln!("[OCR] Service ready");
-                service.ready = true;
-                *guard = Some(service);
-            }
-            _ => {
-                eprintln!("[OCR] Service failed to become ready");
-                let _ = service.child.kill().await;
+            let stdin = child.stdin.take().expect("Failed to get stdin");
+            let stdout = child.stdout.take().expect("Failed to get stdout");
+            let stderr = child.stderr.take().expect("Failed to get stderr");
+
+            // Spawn stderr reader
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(stderr);
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    match reader.read_line(&mut line).await {
+                        Ok(0) => break,
+                        Ok(_) => eprintln!("[OCR stderr] {}", line.trim()),
+                        Err(_) => break,
+                    }
+                }
+            });
+
+            let reader = BufReader::new(stdout);
+            let mut service = ServiceInner {
+                child,
+                stdin,
+                reader,
+                ready: false,
+            };
+
+            // Wait for ready signal
+            let wait_result = timeout(Duration::from_millis(OCR_TIMEOUT_MS), async {
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    match service.reader.read_line(&mut line).await {
+                        Ok(0) => return false,
+                        Ok(_) => {
+                            if let Ok(resp) = serde_json::from_str::<OcrResponse>(line.trim()) {
+                                if resp.status.as_deref() == Some("ready") {
+                                    return true;
+                                }
+                            }
+                            eprintln!("[OCR stdout] {}", line.trim());
+                        }
+                        Err(_) => return false,
+                    }
+                }
+            })
+            .await;
+
+            match wait_result {
+                Ok(true) => {
+                    eprintln!("[OCR] Service ready");
+                    service.ready = true;
+                    *guard = Some(service);
+                    return;
+                }
+                _ => {
+                    eprintln!("[OCR] Service failed to become ready (attempt {})", attempt);
+                    let _ = service.child.kill().await;
+                    if attempt < OCR_START_RETRIES {
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                    }
+                }
             }
         }
+
+        eprintln!("[OCR] Service failed after {} attempts", OCR_START_RETRIES);
     }
 
     pub async fn stop_service(&self) {
