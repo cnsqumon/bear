@@ -47,7 +47,7 @@ jobs:
     - name: Install Python dependencies
       run: |
         python -m venv .venv
-        .venv/bin/pip install pdfplumber pyinstaller
+        .venv/bin/pip install pdfplumber nuitka ordered-set zstandard
         
     - name: Install Node.js dependencies
       run: npm ci
@@ -123,7 +123,7 @@ jobs:
     - name: Install Python dependencies
       run: |
         python -m venv .venv
-        .venv\Scripts\pip install pdfplumber pyinstaller
+        .venv\Scripts\pip install pdfplumber nuitka ordered-set zstandard
         
     - name: Install Node.js dependencies
       run: npm ci
@@ -132,7 +132,7 @@ jobs:
       run: |
         .venv\Scripts\python pyinstaller\build_ocr_bridge.py
         New-Item -ItemType Directory -Force -Path src-tauri\resources
-        Copy-Item extraResources\ocr_bridge.exe src-tauri\resources\ -ErrorAction SilentlyContinue
+        Copy-Item extraResources\ocr_bridge.exe src-tauri\resources\
 
     - name: Inject version from git tag
       if: startsWith(github.ref, 'refs/tags/v')
