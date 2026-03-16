@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Form, Input, Button, Typography, Checkbox, message, Card } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
+import api from '../lib/api';
 
 const ALL_REIMBURSEMENT_TYPES = [
   '采购费', '通讯费', '团建费', '交通费', '差旅费',
@@ -19,7 +20,7 @@ export default function SettingsPage({ onBack }) {
   useEffect(() => {
     async function loadConfig() {
       try {
-        const result = await window.electronAPI.loadConfig();
+        const result = await api.loadConfig();
         if (result.success && result.data) {
           form.setFieldsValue(result.data);
         }
@@ -35,7 +36,7 @@ export default function SettingsPage({ onBack }) {
   const handleSave = async (values) => {
     setLoading(true);
     try {
-      const result = await window.electronAPI.saveConfig(values);
+      const result = await api.saveConfig(values);
       if (result.success) {
         message.success('保存成功');
       } else {

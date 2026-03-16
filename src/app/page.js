@@ -8,6 +8,7 @@ import InvoiceTable from '../components/InvoiceTable';
 import SummaryBar from '../components/SummaryBar';
 import AllocationPanel from '../components/AllocationPanel';
 import { generateId } from '../lib/utils';
+import api from '../lib/api';
 
 const { Title } = Typography;
 
@@ -29,8 +30,6 @@ export default function Home() {
   };
 
   const runAutoOcr = useCallback(async (allInvoices) => {
-    if (!window.electronAPI) return;
-
     const pending = allInvoices.filter(
       (inv) => inv.invoiceContent === '' && inv.invoiceAmount === null
     );
@@ -51,7 +50,7 @@ export default function Home() {
 
       const inv = pending[i];
       try {
-        const result = await window.electronAPI.ocrRecognize(inv.filePath);
+        const result = await api.ocrRecognize(inv.filePath);
         if (result.success && result.data) {
           const idx = updatedInvoices.findIndex((item) => item.id === inv.id);
           if (idx !== -1) {
@@ -110,13 +109,8 @@ export default function Home() {
   };
 
   const handleSelectFiles = async () => {
-    if (!window.electronAPI) {
-      message.error('请在 Electron 环境中运行本程序');
-      return;
-    }
-
     try {
-      const filePaths = await window.electronAPI.selectFiles();
+      const filePaths = await api.selectFiles();
       if (!filePaths || filePaths.length === 0) return;
 
       const newInvoices = filePaths.map((filePath) => {
@@ -146,12 +140,8 @@ export default function Home() {
   };
 
   const handleOpenFile = async (filePath) => {
-    if (!window.electronAPI) {
-      message.error('请在 Electron 环境中运行本程序');
-      return;
-    }
     try {
-      await window.electronAPI.openFile(filePath);
+      await api.openFile(filePath);
     } catch (error) {
       message.error(`打开文件失败: ${error.message}`);
     }

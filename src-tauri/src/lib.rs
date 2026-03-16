@@ -1,0 +1,155 @@
+mod allocate;
+mod config;
+mod ocr;
+mod zip_export;
+
+use allocate::{allocate, AllocateParams, AllocateResult};
+use config::{config_load, config_save, UserConfig};
+use ocr::OcrResult;
+use zip_export::{export_zip, ExportParams, ExportResult};
+
+use serde::{Deserialize, Serialize};
+use tauri::Manager;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct CommandResult<T: Serialize> {
+    success: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<T>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+impl<T: Serialize> CommandResult<T> {
+    fn ok(data: T) -> Self {
+        Self {
+            success: true,
+            data: Some(data),
+            error: None,
+        }
+    }
+
+    fn err(msg: impl Into<String>) -> Self {
+        Self {
+            success: false,
+            data: None,
+            error: Some(msg.into()),
+        }
+    }
+}
+
+#[tauri::command]
+async fn cmd_select_files(app: tauri::AppHandle) -> Vec<String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let files = app
+        .dialog()
+        .file()
+        .add_filter("PDF 文件", &["pdf"])
+        .blocking_pick_files();
+
+    match files {
+        Some(paths) => paths
+            .iter()
+            .filter_map(|p| p.as_path().and_then(|path| path.to_str().map(|s| s.to_string())))
+            .collect(),
+        None => vec![],
+    }
+}
+
+#[tauri::command]
+async fn cmd_select_directory(app: tauri::AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let dir = app.dialog().file().blocking_pick_folder();
+    dir.and_then(|p| p.into_path().ok()).and_then(|path| path.to_str().map(|s| s.to_string()))
+}
+
+#[tauri::command]
+async fn cmd_open_file(file_path: String) -> CommandResult<()> {
+    match open::that(&file_path) {
+        Ok(_) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(format!("打开文件失败: {}", e)),
+    }
+}
+
+#[tauri::command]
+async fn cmd_allocate(params: AllocateParams) -> CommandResult<AllocateResult> {
+    match allocate(params.target_amount, params.invoices) {
+        Ok(result) => CommandResult::ok(result),
+        Err(e) => CommandResult::err(e),
+    }
+}
+
+#[tauri::command]
+async fn cmd_export_zip(params: ExportParams) -> CommandResult<ExportResult> {
+    match export_zip(params).await {
+        Ok(result) => CommandResult::ok(result),
+        Err(e) => CommandResult::err(e),
+    }
+}
+
+#[tauri::command]
+async fn cmd_config_load(app: tauri::AppHandle) -> CommandResult<UserConfig> {
+    match config_load(&app) {
+        Ok(config) => CommandResult::ok(config),
+        Err(e) => CommandResult::err(e),
+    }
+}
+
+#[tauri::command]
+async fn cmd_config_save(app: tauri::AppHandle, config: UserConfig) -> CommandResult<()> {
+    match config_save(&app, &config) {
+        Ok(_) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(e),
+    }
+}
+
+#[tauri::command]
+async fn cmd_ocr_recognize(
+    state: tauri::State<'_, ocr::OcrState>,
+    file_path: String,
+) -> Result<CommandResult<OcrResult>, String> {
+    match state.recognize(&file_path).await {
+        Ok(result) => Ok(CommandResult::ok(result)),
+        Err(e) => Ok(CommandResult::err(e)),
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(ocr::OcrState::new())
+        .setup(|app| {
+            let state = app.state::<ocr::OcrState>();
+            let app_handle = app.handle().clone();
+            let state_inner = state.inner().clone();
+            tauri::async_runtime::spawn(async move {
+                state_inner.start_service(&app_handle).await;
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            cmd_select_files,
+            cmd_select_directory,
+            cmd_open_file,
+            cmd_allocate,
+            cmd_export_zip,
+            cmd_config_load,
+            cmd_config_save,
+            cmd_ocr_recognize,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                let state = app.state::<ocr::OcrState>();
+                let state_inner = state.inner().clone();
+                tauri::async_runtime::block_on(async move {
+                    state_inner.stop_service().await;
+                });
+            }
+        });
+}

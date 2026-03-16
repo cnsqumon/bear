@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { InputNumber, Button, Space, Modal, Radio, message } from 'antd';
 import { CalculatorOutlined, ExportOutlined } from '@ant-design/icons';
+import api from '../lib/api';
 
 export default function AllocationPanel({ invoices, onAllocationComplete }) {
   const [targetAmount, setTargetAmount] = useState(null);
@@ -27,14 +28,9 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
       return;
     }
 
-    if (!window.electronAPI) {
-      message.error('请在 Electron 环境中运行');
-      return;
-    }
-
     setLoading(true);
     try {
-      const result = await window.electronAPI.allocate({
+      const result = await api.allocate({
         targetAmount,
         invoices: invoices.map((inv) => ({
           id: inv.id,
@@ -62,13 +58,8 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
       return;
     }
 
-    if (!window.electronAPI) {
-      message.error('请在 Electron 环境中运行');
-      return;
-    }
-
     try {
-      const configResult = await window.electronAPI.loadConfig();
+      const configResult = await api.loadConfig();
       if (!configResult.success) {
         message.error('加载配置失败');
         return;
@@ -101,7 +92,7 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
 
     setTypeModalOpen(false);
 
-    const dir = await window.electronAPI.selectDirectory();
+    const dir = await api.selectDirectory();
     if (!dir) return;
 
     const exportInvoices = invoices.filter((inv) => inv.reimbursementAmount > 0);
@@ -115,7 +106,7 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
 
     setExporting(true);
     try {
-      const result = await window.electronAPI.exportZip({
+      const result = await api.exportZip({
         outputDir: dir,
         invoices: exportInvoices.map((inv) => ({
           filePath: inv.filePath,

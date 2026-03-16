@@ -1,0 +1,30 @@
+import { invoke } from '@tauri-apps/api/core';
+
+const api = {
+  selectFiles: () => invoke('cmd_select_files'),
+  selectDirectory: () => invoke('cmd_select_directory'),
+  openFile: (filePath) => invoke('cmd_open_file', { filePath }),
+  allocate: (params) =>
+    invoke('cmd_allocate', {
+      params: {
+        targetAmount: params.targetAmount,
+        invoices: params.invoices,
+      },
+    }),
+  exportZip: (params) =>
+    invoke('cmd_export_zip', {
+      params: {
+        outputDir: params.outputDir,
+        invoices: params.invoices,
+        totalInvoiceAmount: params.totalInvoiceAmount,
+        totalReimbursement: params.totalReimbursement,
+        name: params.name,
+        reimbursementType: params.reimbursementType,
+      },
+    }),
+  ocrRecognize: (filePath) => invoke('cmd_ocr_recognize', { filePath }),
+  loadConfig: () => invoke('cmd_config_load'),
+  saveConfig: (config) => invoke('cmd_config_save', { config }),
+};
+
+export default api;

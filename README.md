@@ -12,19 +12,19 @@
 
 ## 技术栈
 
-- **桌面框架**：Electron
+- **桌面框架**：Tauri 2
+- **后端语言**：Rust
 - **前端框架**：Next.js 14+ (App Router, 静态导出)
 - **UI 组件**：Ant Design 5+
 - **样式**：TailwindCSS 3+
-- **ZIP 打包**：archiver
-- **文件操作**：fs-extra
-- **PDF 文本提取**：pdfplumber（直接提取电子发票 PDF 内嵌文本，无需 OCR）
+- **PDF 文本提取**：pdfplumber（Python，通过子进程调用）
 
 ## 开发
 
 ### 前置依赖
 
 - Node.js 18+
+- Rust (stable)（通过 [rustup](https://rustup.rs/) 安装）
 - Python 3.9+（开发时 PDF 文本提取需要）
 
 ```bash
@@ -39,11 +39,8 @@ python3 -m venv .venv
 # 安装 Node.js 依赖
 npm install
 
-# 启动 Next.js 开发服务器
-npm run dev
-
-# 在另一个终端启动 Electron
-npm run electron:dev
+# 启动 Tauri 开发模式（自动启动 Next.js + Tauri 窗口）
+npm run tauri:dev
 ```
 
 ## 构建
@@ -51,17 +48,16 @@ npm run electron:dev
 ### 本地构建
 
 ```bash
-# 构建静态导出
-npm run build
-
 # 打包 OCR 可执行文件（需在目标平台上执行）
 .venv/bin/pip install pyinstaller
 .venv/bin/python pyinstaller/build_ocr_bridge.py
 
-# 打包桌面应用
-npm run package        # 当前平台
-npm run package:win    # Windows
-npm run package:mac    # macOS
+# 复制 OCR bridge 到 Tauri 资源目录
+mkdir -p src-tauri/resources
+cp extraResources/ocr_bridge src-tauri/resources/
+
+# 构建桌面应用（自动完成 Next.js 构建 + Rust 编译 + 打包）
+npm run tauri:build
 ```
 
 ### 自动化构建（GitHub Actions）
@@ -80,13 +76,13 @@ npm run package:mac    # macOS
 #### 自动发布构建
 推送版本标签时自动构建并发布：
 ```bash
-git tag v1.3.0
-git push origin v1.3.0
+git tag v2.0.0
+git push origin v2.0.0
 ```
 
 #### 构建产物
-- **macOS**: `报销助手-{version}-arm64.dmg`
-- **Windows**: `报销助手-Setup-{version}.exe`
+- **macOS**: `.dmg` 安装包
+- **Windows**: `.exe` 安装包
 
 构建完成后会自动创建 GitHub Release 并上传安装包。
 
@@ -94,27 +90,29 @@ git push origin v1.3.0
 
 ```
 bear/
-├── main/                  # Electron 主进程
-│   ├── main.js            # 窗口创建、IPC 注册
-│   └── preload.js         # IPC 桥接
+├── src-tauri/                 # Tauri 后端（Rust）
+│   ├── src/
+│   │   ├── main.rs            # 入口
+│   │   ├── lib.rs             # Tauri 命令注册
+│   │   ├── allocate.rs        # 实报金额分配算法
+│   │   ├── config.rs          # 用户配置管理
+│   │   ├── ocr.rs             # OCR/PDF 文本提取（调用 Python）
+│   │   └── zip_export.rs      # ZIP 打包导出
+│   ├── Cargo.toml
+│   └── tauri.conf.json
 ├── src/
-│   ├── app/               # Next.js 页面
-│   │   └── page.js        # 主页面
-│   ├── components/        # UI 组件
+│   ├── app/                   # Next.js 页面
+│   │   └── page.js            # 主页面
+│   ├── components/            # UI 组件
 │   │   ├── InvoiceTable.jsx
 │   │   ├── AllocationPanel.jsx
+│   │   ├── SettingsPage.jsx
 │   │   └── SummaryBar.jsx
 │   └── lib/
-│       └── utils.js       # 前端工具函数
-├── utils/                 # 后端工具模块
-│   ├── ocrHandler.js          # OCR 识别（调用 PaddleOCR）
-│   ├── configHandler.js       # 用户配置
-│   ├── allocationHandler.js   # 分配算法
-│   ├── zipHandler.js          # ZIP 打包
-│   ├── sanitizeHandler.js     # 文件名清理
-│   └── fileHandler.js         # 文件验证
+│       ├── api.js             # Tauri invoke 桥接
+│       └── utils.js           # 前端工具函数
 ├── scripts/
-│   └── ocr_bridge.py          # PaddleOCR Python bridge 脚本
+│   └── ocr_bridge.py          # PDF 文本提取 Python bridge 脚本
 ├── pyinstaller/               # PyInstaller 打包配置
 ├── extraResources/            # 打包后的 OCR 可执行文件
 └── package.json

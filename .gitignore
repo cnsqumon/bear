@@ -9,8 +9,9 @@ out/
 build/
 dist/
 
-# Electron
-release/
+# Tauri
+src-tauri/target/
+src-tauri/resources/
 
 # Environment
 .env*
@@ -50,3 +51,6 @@ dist/
 
 # Coverage
 coverage/
+
+# Cargo lock is committed for binary crates
+
