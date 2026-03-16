@@ -138,8 +138,10 @@ jobs:
       run: |
         $VERSION = $env:GITHUB_REF_NAME -replace '^v', ''
         Write-Host "Injecting version: $VERSION"
-        (Get-Content src-tauri/tauri.conf.json) -replace '"version": ".*?"', '"version": "'+ $VERSION + '"' | Set-Content src-tauri/tauri.conf.json
-        (Get-Content src-tauri/Cargo.toml) -replace '^version = ".*?"', 'version = "' + $VERSION + '"' | Set-Content src-tauri/Cargo.toml
+        $jsonReplace = "`"version`": `"$VERSION`""
+        $tomlReplace = "version = `"$VERSION`""
+        (Get-Content src-tauri/tauri.conf.json) -replace '"version": ".*?"', $jsonReplace | Set-Content src-tauri/tauri.conf.json
+        (Get-Content src-tauri/Cargo.toml) -replace '^version = ".*?"', $tomlReplace | Set-Content src-tauri/Cargo.toml
         npm version $VERSION --no-git-tag-version
 
     - name: Build Tauri app
