@@ -49,12 +49,19 @@ impl OcrState {
         use tauri::Manager;
 
         // In production, look for bundled resource
+        // Tauri bundles resources under <resource_dir>/resources/
         if let Ok(resource_dir) = app.path().resource_dir() {
             let exe_name = if cfg!(windows) {
                 "ocr_bridge.exe"
             } else {
                 "ocr_bridge"
             };
+            // Try <resource_dir>/resources/<exe_name> first (Tauri bundle layout)
+            let bundled = resource_dir.join("resources").join(exe_name);
+            if bundled.exists() {
+                return Some(bundled);
+            }
+            // Fallback: <resource_dir>/<exe_name>
             let bundled = resource_dir.join(exe_name);
             if bundled.exists() {
                 return Some(bundled);
