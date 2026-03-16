@@ -23,13 +23,13 @@ jobs:
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v5
 
     - name: Install Rust stable
       uses: dtolnay/rust-toolchain@stable
       
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v5
       with:
         node-version: '18'
         cache: 'npm'
@@ -73,13 +73,13 @@ jobs:
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v5
 
     - name: Install Rust stable
       uses: dtolnay/rust-toolchain@stable
       
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v5
       with:
         node-version: '18'
         cache: 'npm'
@@ -100,8 +100,8 @@ jobs:
     - name: Build OCR bridge executable
       run: |
         .venv\Scripts\python pyinstaller\build_ocr_bridge.py
-        if not exist src-tauri\resources mkdir src-tauri\resources
-        copy extraResources\ocr_bridge.exe src-tauri\resources\ || echo "No ocr_bridge.exe found"
+        New-Item -ItemType Directory -Force -Path src-tauri\resources
+        Copy-Item extraResources\ocr_bridge.exe src-tauri\resources\ -ErrorAction SilentlyContinue
 
     - name: Build Tauri app
       uses: tauri-apps/tauri-action@v0
