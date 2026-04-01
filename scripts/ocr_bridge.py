@@ -180,6 +180,32 @@ def extract_invoice_fields(page_texts):
     return invoice_content, invoice_amount
 
 
+def extract_usd_amount(page_texts):
+    """Extract USD amount from foreign bills (应付金额 / Amount due)."""
+    if not page_texts:
+        return None
+
+    full_text = "\n".join(page_texts)
+
+    usd_patterns = [
+        r"应付.{0,2}额\s+US\$\s*([\d,]+\.?\d*)",
+        r"Amount\s+due\s+\$\s*([\d,]+\.?\d*)",
+        r"\$\s*([\d,]+\.?\d*)\s+USD\b",
+    ]
+
+    for pattern in usd_patterns:
+        match = re.search(pattern, full_text, re.IGNORECASE)
+        if match:
+            amount_str = match.group(1).replace(",", "")
+            try:
+                val = float(amount_str)
+                if val > 0:
+                    return val
+            except ValueError:
+                continue
+    return None
+
+
 def process_single_file(pdf_path):
     """Process a single PDF file and return result dict."""
     if not os.path.isfile(pdf_path):
@@ -190,10 +216,12 @@ def process_single_file(pdf_path):
     try:
         page_texts = extract_text_from_pdf(pdf_path, service_mode=True)
         invoice_content, invoice_amount = extract_invoice_fields(page_texts)
+        usd_amount = extract_usd_amount(page_texts)
         return {
             "ok": True,
             "invoiceContent": invoice_content,
             "invoiceAmount": invoice_amount,
+            "usdAmount": usd_amount,
         }
     except Exception as e:
         return {"ok": False, "error": str(e)}
@@ -245,10 +273,12 @@ def main():
 
     page_texts = extract_text_from_pdf(pdf_path)
     invoice_content, invoice_amount = extract_invoice_fields(page_texts)
+    usd_amount = extract_usd_amount(page_texts)
 
     output = {
         "invoiceContent": invoice_content,
         "invoiceAmount": invoice_amount,
+        "usdAmount": usd_amount,
     }
     print(json.dumps(output, ensure_ascii=False))
     sys.exit(0)
