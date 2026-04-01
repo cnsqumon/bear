@@ -6,7 +6,7 @@ mod zip_export;
 use allocate::{allocate, AllocateParams, AllocateResult};
 use config::{config_load, config_save, UserConfig};
 use ocr::OcrResult;
-use zip_export::{export_zip, ExportParams, ExportResult};
+use zip_export::{export_zip, export_foreign_zip, ExportParams, ForeignExportParams, ExportResult};
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -90,6 +90,14 @@ async fn cmd_export_zip(params: ExportParams) -> CommandResult<ExportResult> {
 }
 
 #[tauri::command]
+async fn cmd_export_foreign_zip(params: ForeignExportParams) -> CommandResult<ExportResult> {
+    match export_foreign_zip(params).await {
+        Ok(result) => CommandResult::ok(result),
+        Err(e) => CommandResult::err(e),
+    }
+}
+
+#[tauri::command]
 async fn cmd_config_load(app: tauri::AppHandle) -> CommandResult<UserConfig> {
     match config_load(&app) {
         Ok(config) => CommandResult::ok(config),
@@ -137,6 +145,7 @@ pub fn run() {
             cmd_open_file,
             cmd_allocate,
             cmd_export_zip,
+            cmd_export_foreign_zip,
             cmd_config_load,
             cmd_config_save,
             cmd_ocr_recognize,
