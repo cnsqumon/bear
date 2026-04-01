@@ -1,12 +1,13 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Button, Typography, Popconfirm, Modal, Input, message } from 'antd';
-import { FolderOpenOutlined, SettingOutlined, ClearOutlined, EditOutlined } from '@ant-design/icons';
+import { Button, Typography, Popconfirm, Modal, Input, message, Tabs } from 'antd';
+import { SettingOutlined, FolderOpenOutlined, ClearOutlined, EditOutlined } from '@ant-design/icons';
 import SettingsPage from '../components/SettingsPage';
 import InvoiceTable from '../components/InvoiceTable';
 import SummaryBar from '../components/SummaryBar';
 import AllocationPanel from '../components/AllocationPanel';
+import ForeignBillTab from '../components/ForeignBillTab';
 import { generateId } from '../lib/utils';
 import api from '../lib/api';
 
@@ -163,6 +164,133 @@ export default function Home() {
     return <SettingsPage onBack={() => setCurrentPage('main')} />;
   }
 
+  const normalInvoiceTab = (
+    <div>
+      <div className="flex gap-2 mb-4">
+        <Button
+          type="primary"
+          icon={<FolderOpenOutlined />}
+          onClick={handleSelectFiles}
+        >
+          选择文件
+        </Button>
+        <Button
+          icon={<EditOutlined />}
+          onClick={handleBatchEdit}
+          disabled={selectedRowKeys.length === 0}
+        >
+          批量修改开票内容
+        </Button>
+        <Popconfirm
+          title="确定清空所有发票数据？"
+          onConfirm={handleReset}
+          okText="确定"
+          cancelText="取消"
+          disabled={invoices.length === 0}
+        >
+          <Button icon={<ClearOutlined />} danger disabled={invoices.length === 0}>
+            重置
+          </Button>
+        </Popconfirm>
+      </div>
+
+      <div className="bg-white rounded-lg shadow-sm p-4 mb-4">
+        <InvoiceTable
+          invoices={invoices}
+          onChange={setInvoices}
+          onOpenFile={handleOpenFile}
+          onDelete={(id) => {
+            setInvoices((prev) => prev.filter((inv) => inv.id !== id));
+            setSelectedRowKeys((prev) => prev.filter((key) => key !== id));
+          }}
+          selectedRowKeys={selectedRowKeys}
+          onSelectionChange={setSelectedRowKeys}
+        />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <SummaryBar invoices={invoices} />
+        <AllocationPanel
+          key={allocationKey}
+          invoices={invoices}
+          onAllocationComplete={handleAllocationComplete}
+        />
+      </div>
+
+      <Modal
+        title="批量修改开票内容"
+        open={batchEditOpen}
+        onOk={handleBatchEditConfirm}
+        onCancel={() => setBatchEditOpen(false)}
+        okText="确定"
+        cancelText="取消"
+      >
+        <p style={{ marginBottom: 8 }}>将选中的 {selectedRowKeys.length} 张发票的开票内容统一修改为：</p>
+        <Input
+          value={batchEditValue}
+          onChange={(e) => setBatchEditValue(e.target.value)}
+          placeholder="请输入开票内容"
+        />
+      </Modal>
+
+      {ocrLoading && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            zIndex: 9999,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 8,
+              padding: '32px 48px',
+              textAlign: 'center',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+            }}
+          >
+            <div className="ant-spin ant-spin-lg ant-spin-spinning" style={{ marginBottom: 16 }}>
+              <span className="ant-spin-dot ant-spin-dot-spin">
+                <i className="ant-spin-dot-item"></i>
+                <i className="ant-spin-dot-item"></i>
+                <i className="ant-spin-dot-item"></i>
+                <i className="ant-spin-dot-item"></i>
+              </span>
+            </div>
+            <div style={{ fontSize: 16, color: '#333' }}>
+              正在识别第 {ocrProgress.current}/{ocrProgress.total} 张...
+            </div>
+            <div style={{ fontSize: 13, color: '#999', marginTop: 8 }}>
+              请勿进行其他操作
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const tabItems = [
+    {
+      key: 'normal',
+      label: '普通发票',
+      children: normalInvoiceTab,
+    },
+    {
+      key: 'foreign',
+      label: 'AI境外账单',
+      children: <ForeignBillTab />,
+    },
+  ];
+
   return (
     <div className="min-h-screen p-6" style={{ backgroundColor: '#f5f5f5' }}>
       <div className="max-w-6xl mx-auto">
@@ -170,126 +298,14 @@ export default function Home() {
           <Title level={3} style={{ margin: 0 }}>
             报销助手
           </Title>
-          <div className="flex gap-2">
-            <Button
-              type="primary"
-              icon={<FolderOpenOutlined />}
-              onClick={handleSelectFiles}
-            >
-              选择文件
-            </Button>
-            <Button
-              icon={<EditOutlined />}
-              onClick={handleBatchEdit}
-              disabled={selectedRowKeys.length === 0}
-            >
-              批量修改开票内容
-            </Button>
-            <Popconfirm
-              title="确定清空所有发票数据？"
-              onConfirm={handleReset}
-              okText="确定"
-              cancelText="取消"
-              disabled={invoices.length === 0}
-            >
-              <Button
-                icon={<ClearOutlined />}
-                danger
-                disabled={invoices.length === 0}
-              >
-                重置
-              </Button>
-            </Popconfirm>
-            <Button
-              icon={<SettingOutlined />}
-              onClick={() => setCurrentPage('settings')}
-            >
-              设置
-            </Button>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg shadow-sm p-4 mb-4">
-          <InvoiceTable
-            invoices={invoices}
-            onChange={setInvoices}
-            onOpenFile={handleOpenFile}
-            onDelete={(id) => {
-              setInvoices((prev) => prev.filter((inv) => inv.id !== id));
-              setSelectedRowKeys((prev) => prev.filter((key) => key !== id));
-            }}
-            selectedRowKeys={selectedRowKeys}
-            onSelectionChange={setSelectedRowKeys}
-          />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <SummaryBar invoices={invoices} />
-          <AllocationPanel
-            key={allocationKey}
-            invoices={invoices}
-            onAllocationComplete={handleAllocationComplete}
-          />
-        </div>
-
-        <Modal
-          title="批量修改开票内容"
-          open={batchEditOpen}
-          onOk={handleBatchEditConfirm}
-          onCancel={() => setBatchEditOpen(false)}
-          okText="确定"
-          cancelText="取消"
-        >
-          <p style={{ marginBottom: 8 }}>将选中的 {selectedRowKeys.length} 张发票的开票内容统一修改为：</p>
-          <Input
-            value={batchEditValue}
-            onChange={(e) => setBatchEditValue(e.target.value)}
-            placeholder="请输入开票内容"
-          />
-        </Modal>
-
-        {ocrLoading && (
-          <div
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'rgba(0, 0, 0, 0.45)',
-              zIndex: 9999,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+          <Button
+            icon={<SettingOutlined />}
+            onClick={() => setCurrentPage('settings')}
           >
-            <div
-              style={{
-                background: '#fff',
-                borderRadius: 8,
-                padding: '32px 48px',
-                textAlign: 'center',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-              }}
-            >
-              <div className="ant-spin ant-spin-lg ant-spin-spinning" style={{ marginBottom: 16 }}>
-                <span className="ant-spin-dot ant-spin-dot-spin">
-                  <i className="ant-spin-dot-item"></i>
-                  <i className="ant-spin-dot-item"></i>
-                  <i className="ant-spin-dot-item"></i>
-                  <i className="ant-spin-dot-item"></i>
-                </span>
-              </div>
-              <div style={{ fontSize: 16, color: '#333' }}>
-                正在识别第 {ocrProgress.current}/{ocrProgress.total} 张...
-              </div>
-              <div style={{ fontSize: 13, color: '#999', marginTop: 8 }}>
-                请勿进行其他操作
-              </div>
-            </div>
-          </div>
-        )}
+            设置
+          </Button>
+        </div>
+        <Tabs defaultActiveKey="normal" items={tabItems} />
       </div>
     </div>
   );
