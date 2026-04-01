@@ -187,9 +187,12 @@ def extract_usd_amount(page_texts):
 
     full_text = "\n".join(page_texts)
 
+    # Same-line patterns: handle "应付 US$15.00", "应付金额 US$15.00", "Amount due $15.00"
     usd_patterns = [
-        r"应付.{0,2}额\s+US\$\s*([\d,]+\.?\d*)",
-        r"Amount\s+due\s+\$\s*([\d,]+\.?\d*)",
+        r"应付\S{0,4}\s+US\$\s*([\d,]+\.?\d*)",
+        r"应付\S{0,4}US\$\s*([\d,]+\.?\d*)",
+        r"Amount\s+due[:\s]+\$\s*([\d,]+\.?\d*)",
+        r"Amount\s+Due[:\s]+\$\s*([\d,]+\.?\d*)",
     ]
 
     for pattern in usd_patterns:
@@ -202,6 +205,23 @@ def extract_usd_amount(page_texts):
                     return val
             except ValueError:
                 continue
+
+    # Multi-line fallback: find US$ amount within 2 lines after "应付" or "Amount due"
+    lines = full_text.split("\n")
+    keywords = ["应付", "amount due", "amount_due", "total due"]
+    for i, line in enumerate(lines):
+        if any(kw in line.lower() for kw in keywords):
+            search_text = "\n".join(lines[i:i + 3])
+            match = re.search(r"US\$\s*([\d,]+\.?\d*)", search_text, re.IGNORECASE)
+            if match:
+                amount_str = match.group(1).replace(",", "")
+                try:
+                    val = float(amount_str)
+                    if val > 0:
+                        return val
+                except ValueError:
+                    continue
+
     return None
 
 
