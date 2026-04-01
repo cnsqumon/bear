@@ -190,7 +190,6 @@ def extract_usd_amount(page_texts):
     usd_patterns = [
         r"应付.{0,2}额\s+US\$\s*([\d,]+\.?\d*)",
         r"Amount\s+due\s+\$\s*([\d,]+\.?\d*)",
-        r"\$\s*([\d,]+\.?\d*)\s+USD\b",
     ]
 
     for pattern in usd_patterns:
