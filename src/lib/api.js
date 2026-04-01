@@ -22,6 +22,15 @@ const api = {
         reimbursementType: params.reimbursementType,
       },
     }),
+  exportForeignZip: (params) =>
+    invoke('cmd_export_foreign_zip', {
+      params: {
+        outputDir: params.outputDir,
+        invoices: params.invoices,
+        totalCny: params.totalCny,
+        name: params.name,
+      },
+    }),
   ocrRecognize: (filePath) => invoke('cmd_ocr_recognize', { filePath }),
   loadConfig: () => invoke('cmd_config_load'),
   saveConfig: (config) => invoke('cmd_config_save', { config }),
