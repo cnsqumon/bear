@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { Button, Table, InputNumber, Popconfirm, message } from 'antd';
 import { FolderOpenOutlined, ClearOutlined, ExportOutlined, DeleteOutlined } from '@ant-design/icons';
 import api from '../lib/api';
@@ -12,6 +12,12 @@ export default function ForeignBillTab() {
   const [ocrProgress, setOcrProgress] = useState({ current: 0, total: 0 });
   const [exporting, setExporting] = useState(false);
   const abortRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current = true;
+    };
+  }, []);
 
   const runAutoOcr = useCallback(async (allBills) => {
     const pending = allBills.filter((b) => b.usdAmount === null);

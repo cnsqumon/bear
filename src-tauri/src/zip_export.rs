@@ -264,12 +264,27 @@ pub async fn export_foreign_zip(params: ForeignExportParams) -> Result<ExportRes
     let options = FileOptions::<()>::default()
         .compression_method(zip::CompressionMethod::Deflated);
 
+    let mut used_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+
     for inv in &params.invoices {
-        let internal_name = format!(
-            "AI服务费-{}（{}美元）.pdf",
+        let base_name = format!(
+            "AI服务费-{}（{}美元）",
             format_amount(inv.cny_amount),
             format_amount(inv.usd_amount)
         );
+        let internal_name = if used_names.contains(&format!("{}.pdf", base_name)) {
+            let mut counter = 1u32;
+            loop {
+                let candidate = format!("{}_{}.pdf", base_name, counter);
+                if !used_names.contains(&candidate) {
+                    break candidate;
+                }
+                counter += 1;
+            }
+        } else {
+            format!("{}.pdf", base_name)
+        };
+        used_names.insert(internal_name.clone());
 
         zip.start_file(&internal_name, options.clone())
             .map_err(|e| format!("写入 ZIP 条目失败: {}", e))?;
