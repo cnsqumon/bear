@@ -205,3 +205,92 @@ pub async fn export_zip(params: ExportParams) -> Result<ExportResult, String> {
         success: true,
     })
 }
+
+#[derive(Debug, Deserialize)]
+pub struct ForeignExportParams {
+    #[serde(rename = "outputDir")]
+    pub output_dir: String,
+    pub invoices: Vec<ForeignExportInvoice>,
+    #[serde(rename = "totalCny")]
+    pub total_cny: f64,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ForeignExportInvoice {
+    #[serde(rename = "filePath")]
+    pub file_path: String,
+    #[serde(rename = "usdAmount")]
+    pub usd_amount: f64,
+    #[serde(rename = "cnyAmount")]
+    pub cny_amount: f64,
+}
+
+pub async fn export_foreign_zip(params: ForeignExportParams) -> Result<ExportResult, String> {
+    let output_dir = Path::new(&params.output_dir);
+    validate_directory(output_dir)?;
+
+    if params.invoices.is_empty() {
+        return Err("没有可导出的账单".into());
+    }
+
+    for inv in &params.invoices {
+        if inv.file_path.is_empty() || inv.usd_amount <= 0.0 || inv.cny_amount <= 0.0 {
+            return Err("账单信息不完整".into());
+        }
+        if !Path::new(&inv.file_path).exists() {
+            return Err(format!("文件不存在: {}", inv.file_path));
+        }
+    }
+
+    let sanitized_name = sanitize_file_name(&params.name);
+    let base_zip_name = format!(
+        "{}-其他-{}",
+        sanitized_name,
+        format_amount(params.total_cny)
+    );
+
+    let zip_file_path = resolve_conflict(output_dir, &base_zip_name, ".zip");
+    let zip_file_name = zip_file_path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+
+    let file = fs::File::create(&zip_file_path)
+        .map_err(|e| format!("创建 ZIP 文件失败: {}", e))?;
+    let mut zip = ZipWriter::new(file);
+
+    let options = FileOptions::<()>::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+
+    for inv in &params.invoices {
+        let internal_name = format!(
+            "AI服务费-{}（{}美元）.pdf",
+            format_amount(inv.cny_amount),
+            format_amount(inv.usd_amount)
+        );
+
+        zip.start_file(&internal_name, options.clone())
+            .map_err(|e| format!("写入 ZIP 条目失败: {}", e))?;
+
+        let mut src_file = fs::File::open(&inv.file_path)
+            .map_err(|e| format!("读取源文件失败: {}", e))?;
+        let mut buffer = Vec::new();
+        src_file
+            .read_to_end(&mut buffer)
+            .map_err(|e| format!("读取源文件失败: {}", e))?;
+        zip.write_all(&buffer)
+            .map_err(|e| format!("写入 ZIP 数据失败: {}", e))?;
+    }
+
+    zip.finish()
+        .map_err(|e| format!("完成 ZIP 文件失败: {}", e))?;
+
+    Ok(ExportResult {
+        zip_file_path: zip_file_path.to_string_lossy().to_string(),
+        zip_file_name,
+        file_count: params.invoices.len(),
+        success: true,
+    })
+}
