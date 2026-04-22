@@ -16,6 +16,8 @@ pub struct UserConfig {
     pub name: String,
     #[serde(default = "default_reimbursement_types", rename = "reimbursementTypes")]
     pub reimbursement_types: Vec<String>,
+    #[serde(default, rename = "deleteSourceAfterExport")]
+    pub delete_source_after_export: bool,
 }
 
 fn default_reimbursement_types() -> Vec<String> {
@@ -30,6 +32,7 @@ impl Default for UserConfig {
         Self {
             name: String::new(),
             reimbursement_types: default_reimbursement_types(),
+            delete_source_after_export: false,
         }
     }
 }
@@ -71,4 +74,25 @@ pub fn config_save(app: &tauri::AppHandle, config: &UserConfig) -> Result<(), St
     fs::write(&config_path, content).map_err(|e| format!("保存配置失败: {}", e))?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_legacy_config_missing_delete_flag() {
+        // 老版本 config.json 没有 deleteSourceAfterExport
+        let json = r#"{"name":"张三","reimbursementTypes":["餐饮费"]}"#;
+        let cfg: UserConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.name, "张三");
+        assert_eq!(cfg.delete_source_after_export, false);
+    }
+
+    #[test]
+    fn test_new_config_with_delete_flag() {
+        let json = r#"{"name":"李四","reimbursementTypes":["餐饮费"],"deleteSourceAfterExport":true}"#;
+        let cfg: UserConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.delete_source_after_export, true);
+    }
 }
