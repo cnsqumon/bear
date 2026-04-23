@@ -40,10 +40,12 @@ __pycache__/
 .venv/
 venv/
 
-# PyInstaller
+# PyInstaller / Nuitka build output
 *.spec
 build/
 dist/
+extraResources/ocr_bridge
+extraResources/ocr_bridge.exe
 
 # PaddleOCR models (downloaded at runtime)
 *.pdmodel
