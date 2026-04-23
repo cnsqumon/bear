@@ -75,7 +75,7 @@ async fn cmd_open_file(file_path: String) -> CommandResult<()> {
 
 #[tauri::command]
 async fn cmd_allocate(params: AllocateParams) -> CommandResult<AllocateResult> {
-    match allocate(params.target_amount, params.invoices) {
+    match allocate(params) {
         Ok(result) => CommandResult::ok(result),
         Err(e) => CommandResult::err(e),
     }

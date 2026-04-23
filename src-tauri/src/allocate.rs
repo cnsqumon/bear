@@ -6,13 +6,19 @@ pub struct AllocateParams {
     #[serde(rename = "targetAmount")]
     pub target_amount: f64,
     pub invoices: Vec<InvoiceInput>,
+    #[serde(rename = "currentYm", default)]
+    pub current_ym: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct InvoiceInput {
     pub id: String,
     #[serde(rename = "invoiceAmount")]
     pub invoice_amount: f64,
+    #[serde(rename = "invoiceContent", default)]
+    pub invoice_content: String,
+    #[serde(rename = "invoiceDate", default)]
+    pub invoice_date: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -44,7 +50,10 @@ struct InvoiceCents {
     original_amount: f64,
 }
 
-pub fn allocate(target_amount: f64, invoices: Vec<InvoiceInput>) -> Result<AllocateResult, String> {
+pub fn allocate(params: AllocateParams) -> Result<AllocateResult, String> {
+    let target_amount = params.target_amount;
+    let invoices = params.invoices;
+    let _current_ym = params.current_ym; // 暂时未使用，后续 Task 10-12 会接入
     if target_amount < 0.0 {
         return Err("目标实报金额不能为负数".into());
     }
