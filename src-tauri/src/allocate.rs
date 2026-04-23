@@ -333,6 +333,77 @@ fn is_high_priority(inv: &InvoiceInput, current_ym: Option<(i32, i32)>) -> bool 
     month_diff_ym(curr, inv_ym) >= 3
 }
 
+/// 分精度 DP 上限：目标 ≤ 20,000 元（2,000,000 分）且发票数 ≤ 128
+const BITMASK_DP_MAX_CENTS: i64 = 2_000_000;
+const BITMASK_DP_MAX_INVOICES: usize = 128;
+
+#[derive(Debug)]
+struct BitmaskDpResult {
+    chosen_ids: HashSet<String>,
+    chosen_sum_cents: i64,
+}
+
+/// 1D 位掩码 DP：在 group 中求子集和最接近 target（不超过）的子集。
+/// 返回 None 表示不适用（超出容量限制），调用者应回退元级 DP。
+fn subset_sum_dp_bitmask(
+    group: &[InvoiceCents],
+    target_cents: i64,
+) -> Option<BitmaskDpResult> {
+    if target_cents < 0 {
+        return None;
+    }
+    if group.len() > BITMASK_DP_MAX_INVOICES {
+        return None;
+    }
+    if target_cents > BITMASK_DP_MAX_CENTS {
+        return None;
+    }
+
+    let cap = target_cents as usize;
+    let n = group.len();
+    let mut dp: Vec<Option<u128>> = vec![None; cap + 1];
+    dp[0] = Some(0u128);
+
+    for (i, inv) in group.iter().enumerate() {
+        if inv.amount_cents <= 0 {
+            continue;
+        }
+        let w = inv.amount_cents as usize;
+        if w > cap {
+            continue;
+        }
+        for j in (w..=cap).rev() {
+            if dp[j].is_none() {
+                if let Some(prev) = dp[j - w] {
+                    dp[j] = Some(prev | (1u128 << i));
+                }
+            }
+        }
+    }
+
+    // 找最大的可达 j ≤ cap
+    let mut best_j: usize = 0;
+    for j in (0..=cap).rev() {
+        if dp[j].is_some() {
+            best_j = j;
+            break;
+        }
+    }
+    let mask = dp[best_j].unwrap_or(0u128);
+
+    let mut chosen_ids = HashSet::new();
+    for i in 0..n {
+        if (mask >> i) & 1 == 1 {
+            chosen_ids.insert(group[i].id.clone());
+        }
+    }
+
+    Some(BitmaskDpResult {
+        chosen_ids,
+        chosen_sum_cents: best_j as i64,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,5 +482,60 @@ mod tests {
     fn test_is_high_priority_missing_current_ym() {
         let inv = make_inv("a", 100.0, "餐饮服务", Some("2025-01-01"));
         assert!(!is_high_priority(&inv, None));
+    }
+
+    fn ic(id: &str, amt_cents: i64) -> InvoiceCents {
+        InvoiceCents {
+            id: id.into(),
+            amount_cents: amt_cents,
+            original_amount: amt_cents as f64 / 100.0,
+        }
+    }
+
+    #[test]
+    fn test_bitmask_dp_exact_match() {
+        let group = vec![ic("a", 6000), ic("b", 4000)];
+        let result = subset_sum_dp_bitmask(&group, 10000).unwrap();
+        assert_eq!(result.chosen_sum_cents, 10000);
+        assert_eq!(result.chosen_ids.len(), 2);
+    }
+
+    #[test]
+    fn test_bitmask_dp_closest_below() {
+        // target 150 元，发票 [60,40,40,40]，最佳 ≤ 150 为 60+40+40=140
+        let group = vec![ic("a", 6000), ic("b", 4000), ic("c", 4000), ic("d", 4000)];
+        let result = subset_sum_dp_bitmask(&group, 15000).unwrap();
+        assert_eq!(result.chosen_sum_cents, 14000);
+        assert_eq!(result.chosen_ids.len(), 3);
+    }
+
+    #[test]
+    fn test_bitmask_dp_empty_group() {
+        let group: Vec<InvoiceCents> = vec![];
+        let result = subset_sum_dp_bitmask(&group, 10000).unwrap();
+        assert_eq!(result.chosen_sum_cents, 0);
+        assert!(result.chosen_ids.is_empty());
+    }
+
+    #[test]
+    fn test_bitmask_dp_all_items_exceed_target() {
+        let group = vec![ic("big", 50000)];
+        let result = subset_sum_dp_bitmask(&group, 10000).unwrap();
+        assert_eq!(result.chosen_sum_cents, 0);
+        assert!(result.chosen_ids.is_empty());
+    }
+
+    #[test]
+    fn test_bitmask_dp_rejects_oversized_target() {
+        let group = vec![ic("a", 100)];
+        assert!(subset_sum_dp_bitmask(&group, 3_000_000).is_none());
+    }
+
+    #[test]
+    fn test_bitmask_dp_rejects_too_many_invoices() {
+        let group: Vec<InvoiceCents> = (0..130)
+            .map(|i| ic(&format!("i{}", i), 100))
+            .collect();
+        assert!(subset_sum_dp_bitmask(&group, 10000).is_none());
     }
 }
