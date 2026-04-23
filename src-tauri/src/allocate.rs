@@ -302,3 +302,114 @@ fn build_result(
         total_reimbursement: round2(target_amount),
     }
 }
+
+/// 解析 "YYYY-MM-DD" 或 "YYYY-MM" 的前 7 位为 (year, month)
+fn parse_ym(date: &str) -> Option<(i32, i32)> {
+    let bytes = date.as_bytes();
+    if bytes.len() < 7 || bytes[4] != b'-' {
+        return None;
+    }
+    let y: i32 = std::str::from_utf8(&bytes[0..4]).ok()?.parse().ok()?;
+    let m: i32 = std::str::from_utf8(&bytes[5..7]).ok()?.parse().ok()?;
+    if !(1..=12).contains(&m) {
+        return None;
+    }
+    Some((y, m))
+}
+
+/// 月差 = currentYm - invoiceYm（按自然月）
+fn month_diff_ym(current: (i32, i32), invoice: (i32, i32)) -> i32 {
+    (current.0 * 12 + current.1) - (invoice.0 * 12 + invoice.1)
+}
+
+/// 是否为高优先级（餐饮服务 + 月差 >= 3）
+fn is_high_priority(inv: &InvoiceInput, current_ym: Option<(i32, i32)>) -> bool {
+    if !inv.invoice_content.contains("餐饮服务") {
+        return false;
+    }
+    let Some(curr) = current_ym else { return false; };
+    let Some(date) = inv.invoice_date.as_deref() else { return false; };
+    let Some(inv_ym) = parse_ym(date) else { return false; };
+    month_diff_ym(curr, inv_ym) >= 3
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_ym_valid_full_date() {
+        assert_eq!(parse_ym("2026-04-02"), Some((2026, 4)));
+    }
+
+    #[test]
+    fn test_parse_ym_valid_ym_only() {
+        assert_eq!(parse_ym("2026-04"), Some((2026, 4)));
+    }
+
+    #[test]
+    fn test_parse_ym_invalid_format() {
+        assert_eq!(parse_ym("2026/04/02"), None);
+        assert_eq!(parse_ym("26-04-02"), None);
+        assert_eq!(parse_ym(""), None);
+        assert_eq!(parse_ym("abcd-ef"), None);
+    }
+
+    #[test]
+    fn test_parse_ym_invalid_month() {
+        assert_eq!(parse_ym("2026-13-01"), None);
+        assert_eq!(parse_ym("2026-00-01"), None);
+    }
+
+    #[test]
+    fn test_month_diff_ym() {
+        assert_eq!(month_diff_ym((2026, 4), (2026, 1)), 3);
+        assert_eq!(month_diff_ym((2026, 4), (2025, 12)), 4);
+        assert_eq!(month_diff_ym((2026, 4), (2026, 4)), 0);
+    }
+
+    fn make_inv(id: &str, amt: f64, content: &str, date: Option<&str>) -> InvoiceInput {
+        InvoiceInput {
+            id: id.into(),
+            invoice_amount: amt,
+            invoice_content: content.into(),
+            invoice_date: date.map(|s| s.to_string()),
+        }
+    }
+
+    #[test]
+    fn test_is_high_priority_restaurant_expired() {
+        let inv = make_inv("a", 100.0, "餐饮服务", Some("2025-12-15"));
+        assert!(is_high_priority(&inv, Some((2026, 4)))); // 月差 4
+    }
+
+    #[test]
+    fn test_is_high_priority_restaurant_expiring_exactly_3() {
+        let inv = make_inv("a", 100.0, "餐饮服务、茶水", Some("2026-01-05"));
+        assert!(is_high_priority(&inv, Some((2026, 4)))); // 月差 3
+    }
+
+    #[test]
+    fn test_is_high_priority_restaurant_fresh() {
+        let inv = make_inv("a", 100.0, "餐饮服务", Some("2026-02-15"));
+        assert!(!is_high_priority(&inv, Some((2026, 4)))); // 月差 2
+    }
+
+    #[test]
+    fn test_is_high_priority_non_restaurant() {
+        let inv = make_inv("a", 100.0, "技术服务费", Some("2025-01-01"));
+        assert!(!is_high_priority(&inv, Some((2026, 4))));
+    }
+
+    #[test]
+    fn test_is_high_priority_missing_date() {
+        let inv = make_inv("a", 100.0, "餐饮服务", None);
+        assert!(!is_high_priority(&inv, Some((2026, 4))));
+    }
+
+    #[test]
+    fn test_is_high_priority_missing_current_ym() {
+        let inv = make_inv("a", 100.0, "餐饮服务", Some("2025-01-01"));
+        assert!(!is_high_priority(&inv, None));
+    }
+}
