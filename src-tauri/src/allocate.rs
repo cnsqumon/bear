@@ -17,6 +17,8 @@ pub struct InvoiceInput {
     pub invoice_amount: f64,
     #[serde(rename = "invoiceContent", default)]
     pub invoice_content: String,
+    #[serde(rename = "invoiceCategory", default)]
+    pub invoice_category: Option<String>,
     #[serde(rename = "invoiceDate", default)]
     pub invoice_date: Option<String>,
 }
@@ -337,9 +339,14 @@ fn month_diff_ym(current: (i32, i32), invoice: (i32, i32)) -> i32 {
     (current.0 * 12 + current.1) - (invoice.0 * 12 + invoice.1)
 }
 
-/// 是否为高优先级（餐饮服务 + 月差 >= 3）
+/// 是否为高优先级（税收分类含"餐饮服务" + 月差 >= 3）
 fn is_high_priority(inv: &InvoiceInput, current_ym: Option<(i32, i32)>) -> bool {
-    if !inv.invoice_content.contains("餐饮服务") {
+    let is_catering = inv
+        .invoice_category
+        .as_deref()
+        .map(|c| c.contains("餐饮服务"))
+        .unwrap_or_else(|| inv.invoice_content.contains("餐饮服务"));
+    if !is_catering {
         return false;
     }
     let Some(curr) = current_ym else { return false; };
@@ -583,6 +590,7 @@ mod tests {
             id: id.into(),
             invoice_amount: amt,
             invoice_content: content.into(),
+            invoice_category: None,
             invoice_date: date.map(|s| s.to_string()),
         }
     }

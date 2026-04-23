@@ -32,11 +32,16 @@ export function amountToDisplay(value) {
 }
 
 /**
- * 判断是否为餐饮服务发票
- * @param {string} invoiceContent
+ * 判断是否为餐饮服务发票。
+ * 优先按税收分类编码（invoiceCategory）匹配；无 category 时回退到 invoiceContent。
+ * @param {string|null} invoiceCategory 税收分类编码，如 "餐饮服务"
+ * @param {string} [invoiceContent] 开票内容（回退用）
  * @returns {boolean}
  */
-export function isCatering(invoiceContent) {
+export function isCatering(invoiceCategory, invoiceContent) {
+  if (typeof invoiceCategory === 'string' && invoiceCategory.length > 0) {
+    return invoiceCategory.includes('餐饮服务');
+  }
   return typeof invoiceContent === 'string' && invoiceContent.includes('餐饮服务');
 }
 

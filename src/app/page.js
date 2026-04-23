@@ -56,7 +56,11 @@ export default function Home() {
           const idx = updatedInvoices.findIndex((item) => item.id === inv.id);
           if (idx !== -1) {
             if (updatedInvoices[idx].invoiceContent === '' && result.data.invoiceContent) {
-              updatedInvoices[idx] = { ...updatedInvoices[idx], invoiceContent: result.data.invoiceContent };
+              updatedInvoices[idx] = {
+                ...updatedInvoices[idx],
+                invoiceContent: result.data.invoiceContent,
+                invoiceCategory: result.data.invoiceCategory ?? null,
+              };
             }
             if (updatedInvoices[idx].invoiceAmount === null && result.data.invoiceAmount !== null) {
               updatedInvoices[idx] = { ...updatedInvoices[idx], invoiceAmount: result.data.invoiceAmount };
@@ -84,7 +88,7 @@ export default function Home() {
     // 检测本批次（pending 集合）中的过期餐饮发票
     const expiredInBatch = updatedInvoices.filter((inv) => {
       if (!pending.some((p) => p.id === inv.id)) return false;
-      if (!isCatering(inv.invoiceContent)) return false;
+      if (!isCatering(inv.invoiceCategory, inv.invoiceContent)) return false;
       if (!inv.invoiceDate) return false;
       const diff = monthDiff(inv.invoiceDate);
       return diff !== null && diff > 3;
@@ -156,6 +160,7 @@ export default function Home() {
           fileName,
           extension: '.pdf',
           invoiceContent: '',
+          invoiceCategory: null,
           invoiceAmount: null,
           reimbursementAmount: null,
           invoiceDate: null,

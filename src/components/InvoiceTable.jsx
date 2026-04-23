@@ -146,7 +146,7 @@ export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete,
       size="middle"
       locale={{ emptyText: '请点击上方按钮选择发票文件' }}
       rowClassName={(record) => {
-        if (!isCatering(record.invoiceContent) || !record.invoiceDate) return '';
+        if (!isCatering(record.invoiceCategory, record.invoiceContent) || !record.invoiceDate) return '';
         const diff = monthDiff(record.invoiceDate);
         if (diff === null) return '';
         if (diff > 3) return 'row-expired';

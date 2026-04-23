@@ -66,15 +66,20 @@ def extract_text_from_pdf(pdf_path, service_mode=False):
 
 
 def clean_content_name(raw):
-    """Clean invoice content name: remove *category* prefix, trim whitespace."""
-    # e.g. "*餐饮服务*餐饮服务" -> "餐饮服务"
-    # e.g. "*信息技术服务*技术服务费" -> "技术服务费"
-    cleaned = re.sub(r"^\*[^*]*\*", "", raw).strip()
-    return cleaned if cleaned else raw.strip()
+    """Remove *category* prefix, return (category, item_name)."""
+    # e.g. "*餐饮服务*餐饮费" -> ("餐饮服务", "餐饮费")
+    # e.g. "*信息技术服务*技术服务费" -> ("信息技术服务", "技术服务费")
+    # e.g. "餐饮费" (no prefix) -> (None, "餐饮费")
+    m = re.match(r"^\*([^*]*)\*(.+)$", raw.strip())
+    if m:
+        category = m.group(1).strip()
+        name = m.group(2).strip()
+        return (category if category else None, name if name else raw.strip())
+    return (None, raw.strip())
 
 
 def _extract_items_from_page(page_text):
-    """Extract item names from a single page of invoice text."""
+    """Extract (category, name) tuples from a single page of invoice text."""
     items = []
     lines = page_text.split("\n")
 
@@ -98,40 +103,45 @@ def _extract_items_from_page(page_text):
             break
         # Extract the item name (项目名称) from the line.
         # Typical formats:
-        #   "*餐饮服务*餐饮服务 次 1 108.91 108.91 1% 1.09"
+        #   "*餐饮服务*餐饮费 次 1 595.05 595.05 1% 5.95"
         #   "*信息技术服务*技术服务费 项 1 1000.00 1000.00 6% 60.00"
-        # Strategy: match the leading *category*name or Chinese text,
-        # stop before unit/quantity/price columns (single char + digits pattern)
         match = re.match(r"^(\*[^*]*\*\S+|\S+)", line)
         if match:
-            name = clean_content_name(match.group(1))
+            category, name = clean_content_name(match.group(1))
             if name and not re.match(r"^[\d.,，￥¥%\s]+$", name):
-                items.append(name)
+                items.append((category, name))
 
     return items
 
 
 def extract_invoice_fields(page_texts):
-    """Extract invoiceContent and invoiceAmount from per-page PDF texts."""
+    """Extract invoiceContent, invoiceCategory and invoiceAmount from per-page PDF texts."""
     if not page_texts:
-        return None, None
+        return None, None, None
 
     invoice_content = None
+    invoice_category = None
     invoice_amount = None
 
-    # Collect item names from each page independently
-    all_names = []
+    # Collect (category, name) pairs from each page independently
+    all_items = []
     for page_text in page_texts:
-        all_names.extend(_extract_items_from_page(page_text))
+        all_items.extend(_extract_items_from_page(page_text))
 
-    if all_names:
-        seen = set()
+    if all_items:
+        seen_names = set()
+        seen_cats = set()
         unique_names = []
-        for n in all_names:
-            if n not in seen:
-                seen.add(n)
-                unique_names.append(n)
+        unique_cats = []
+        for cat, name in all_items:
+            if name not in seen_names:
+                seen_names.add(name)
+                unique_names.append(name)
+            if cat and cat not in seen_cats:
+                seen_cats.add(cat)
+                unique_cats.append(cat)
         invoice_content = "、".join(unique_names)
+        invoice_category = "、".join(unique_cats) if unique_cats else None
 
     # Extract invoice amount (价税合计) from full concatenated text
     full_text = "\n".join(page_texts)
@@ -177,7 +187,7 @@ def extract_invoice_fields(page_texts):
                             continue
                 break
 
-    return invoice_content, invoice_amount
+    return invoice_content, invoice_amount, invoice_category
 
 
 def extract_usd_amount(page_texts):
@@ -258,12 +268,13 @@ def process_single_file(pdf_path):
 
     try:
         page_texts = extract_text_from_pdf(pdf_path, service_mode=True)
-        invoice_content, invoice_amount = extract_invoice_fields(page_texts)
+        invoice_content, invoice_amount, invoice_category = extract_invoice_fields(page_texts)
         usd_amount = extract_usd_amount(page_texts)
         invoice_date = extract_invoice_date(page_texts)
         return {
             "ok": True,
             "invoiceContent": invoice_content,
+            "invoiceCategory": invoice_category,
             "invoiceAmount": invoice_amount,
             "usdAmount": usd_amount,
             "invoiceDate": invoice_date,

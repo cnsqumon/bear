@@ -40,6 +40,7 @@ export default function AllocationPanel({ invoices, onAllocationComplete, onExpo
           id: inv.id,
           invoiceAmount: inv.invoiceAmount,
           invoiceContent: inv.invoiceContent,
+          invoiceCategory: inv.invoiceCategory ?? null,
           invoiceDate: inv.invoiceDate,
         })),
       });

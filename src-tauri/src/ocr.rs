@@ -13,6 +13,8 @@ const OCR_START_RETRIES: u32 = 3;
 pub struct OcrResult {
     #[serde(rename = "invoiceContent")]
     pub invoice_content: Option<String>,
+    #[serde(rename = "invoiceCategory")]
+    pub invoice_category: Option<String>,
     #[serde(rename = "invoiceAmount")]
     pub invoice_amount: Option<f64>,
     #[serde(rename = "usdAmount")]
@@ -27,6 +29,8 @@ struct OcrResponse {
     status: Option<String>,
     #[serde(rename = "invoiceContent")]
     invoice_content: Option<String>,
+    #[serde(rename = "invoiceCategory")]
+    invoice_category: Option<String>,
     #[serde(rename = "invoiceAmount")]
     invoice_amount: Option<f64>,
     #[serde(rename = "usdAmount")]
@@ -282,6 +286,7 @@ impl OcrState {
                                 if resp.ok == Some(false) {
                                     return Ok(OcrResult {
                                         invoice_content: None,
+                                        invoice_category: None,
                                         invoice_amount: None,
                                         usd_amount: None,
                                         invoice_date: None,
@@ -289,6 +294,7 @@ impl OcrState {
                                 }
                                 return Ok(OcrResult {
                                     invoice_content: resp.invoice_content,
+                                    invoice_category: resp.invoice_category,
                                     invoice_amount: resp.invoice_amount,
                                     usd_amount: resp.usd_amount,
                                     invoice_date: resp.invoice_date,
