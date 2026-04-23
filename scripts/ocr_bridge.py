@@ -225,6 +225,30 @@ def extract_usd_amount(page_texts):
     return None
 
 
+def extract_invoice_date(page_texts):
+    """Extract invoice issue date from Chinese invoices.
+
+    Returns string in 'YYYY-MM-DD' format, or None if not found.
+    """
+    if not page_texts:
+        return None
+    full_text = "\n".join(page_texts)
+
+    # Primary: 开票日期： 2026年04月02日
+    m = re.search(r"开票日期[：:\s]*(\d{4})年(\d{1,2})月(\d{1,2})日", full_text)
+    if m:
+        y, mo, d = m.group(1), m.group(2).zfill(2), m.group(3).zfill(2)
+        return f"{y}-{mo}-{d}"
+
+    # Fallback: 开票日期： 2026-04-02 or 2026/04/02
+    m = re.search(r"开票日期[：:\s]*(\d{4})[-/](\d{1,2})[-/](\d{1,2})", full_text)
+    if m:
+        y, mo, d = m.group(1), m.group(2).zfill(2), m.group(3).zfill(2)
+        return f"{y}-{mo}-{d}"
+
+    return None
+
+
 def process_single_file(pdf_path):
     """Process a single PDF file and return result dict."""
     if not os.path.isfile(pdf_path):
@@ -236,11 +260,13 @@ def process_single_file(pdf_path):
         page_texts = extract_text_from_pdf(pdf_path, service_mode=True)
         invoice_content, invoice_amount = extract_invoice_fields(page_texts)
         usd_amount = extract_usd_amount(page_texts)
+        invoice_date = extract_invoice_date(page_texts)
         return {
             "ok": True,
             "invoiceContent": invoice_content,
             "invoiceAmount": invoice_amount,
             "usdAmount": usd_amount,
+            "invoiceDate": invoice_date,
         }
     except Exception as e:
         return {"ok": False, "error": str(e)}
@@ -293,11 +319,13 @@ def main():
     page_texts = extract_text_from_pdf(pdf_path)
     invoice_content, invoice_amount = extract_invoice_fields(page_texts)
     usd_amount = extract_usd_amount(page_texts)
+    invoice_date = extract_invoice_date(page_texts)
 
     output = {
         "invoiceContent": invoice_content,
         "invoiceAmount": invoice_amount,
         "usdAmount": usd_amount,
+        "invoiceDate": invoice_date,
     }
     print(json.dumps(output, ensure_ascii=False))
     sys.exit(0)
