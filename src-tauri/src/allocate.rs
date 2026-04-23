@@ -44,6 +44,7 @@ fn round2(num: f64) -> f64 {
     (num * 100.0).round() / 100.0
 }
 
+#[derive(Clone)]
 struct InvoiceCents {
     id: String,
     amount_cents: i64,
@@ -53,15 +54,17 @@ struct InvoiceCents {
 pub fn allocate(params: AllocateParams) -> Result<AllocateResult, String> {
     let target_amount = params.target_amount;
     let invoices = params.invoices;
-    let _current_ym = params.current_ym; // 暂时未使用，后续 Task 10-12 会接入
+    let current_ym: Option<(i32, i32)> = params
+        .current_ym
+        .as_deref()
+        .and_then(parse_ym);
+
     if target_amount < 0.0 {
         return Err("目标实报金额不能为负数".into());
     }
-
     if invoices.is_empty() {
         return Err("发票列表不能为空".into());
     }
-
     for inv in &invoices {
         if inv.invoice_amount <= 0.0 {
             return Err("所有发票的金额必须已填写且为正数".into());
@@ -69,12 +72,10 @@ pub fn allocate(params: AllocateParams) -> Result<AllocateResult, String> {
     }
 
     let total_invoice_amount: f64 = invoices.iter().map(|inv| inv.invoice_amount).sum();
-
     if target_amount > total_invoice_amount + 0.001 {
         return Err("目标实报金额不能超过合计发票金额".into());
     }
 
-    // Special case: target is 0
     if target_amount == 0.0 {
         let allocations = invoices
             .iter()
@@ -91,7 +92,6 @@ pub fn allocate(params: AllocateParams) -> Result<AllocateResult, String> {
         });
     }
 
-    // Convert to cents to avoid floating point issues
     let target_cents = (target_amount * 100.0).round() as i64;
     let invoice_cents: Vec<InvoiceCents> = invoices
         .iter()
@@ -102,8 +102,15 @@ pub fn allocate(params: AllocateParams) -> Result<AllocateResult, String> {
         })
         .collect();
 
-    // Try greedy allocation first
-    if let Some(allocation) = greedy_allocate(target_cents, &invoice_cents) {
+    // 计算高优先级 id 集合
+    let high_ids: HashSet<String> = invoices
+        .iter()
+        .filter(|inv| is_high_priority(inv, current_ym))
+        .map(|inv| inv.id.clone())
+        .collect();
+
+    // 主路径：分组 + 位掩码 DP
+    if let Some(allocation) = grouped_allocate(&invoice_cents, target_cents, &high_ids) {
         return Ok(build_result(
             &allocation,
             &invoice_cents,
@@ -112,7 +119,15 @@ pub fn allocate(params: AllocateParams) -> Result<AllocateResult, String> {
         ));
     }
 
-    // Greedy failed, use DP
+    // 回退路径：旧 greedy + 元级 DP（超大目标或发票数超限时）
+    if let Some(allocation) = greedy_allocate(target_cents, &invoice_cents) {
+        return Ok(build_result(
+            &allocation,
+            &invoice_cents,
+            total_invoice_amount,
+            target_amount,
+        ));
+    }
     let allocation = dp_allocate(target_cents, &invoice_cents);
     Ok(build_result(
         &allocation,
@@ -404,6 +419,130 @@ fn subset_sum_dp_bitmask(
     })
 }
 
+/// 根据已选子集 chosen_ids 和目标金额，构造 group 内所有发票的分配结果。
+/// chosen 中的发票默认满用；必要时选一张未选发票 partial 补齐 gap。
+fn fill_allocation_from_chosen(
+    group: &[InvoiceCents],
+    chosen_ids: &HashSet<String>,
+    chosen_sum_cents: i64,
+    target_cents: i64,
+) -> HashMap<String, i64> {
+    let mut allocation: HashMap<String, i64> = HashMap::new();
+
+    if chosen_sum_cents >= target_cents {
+        // 子集和 >= target：子集按金额升序，最后一张 partial 补齐
+        let mut chosen_arr: Vec<&InvoiceCents> = group
+            .iter()
+            .filter(|inv| chosen_ids.contains(&inv.id))
+            .collect();
+        chosen_arr.sort_by_key(|inv| inv.amount_cents);
+
+        let mut assigned: i64 = 0;
+        for inv in chosen_arr {
+            let needed = target_cents - assigned;
+            if needed <= 0 {
+                allocation.insert(inv.id.clone(), 0);
+            } else if inv.amount_cents <= needed {
+                allocation.insert(inv.id.clone(), inv.amount_cents);
+                assigned += inv.amount_cents;
+            } else {
+                allocation.insert(inv.id.clone(), needed);
+                assigned += needed;
+            }
+        }
+    } else {
+        // 子集和 < target：子集全满用，从未选中找 partial
+        for inv in group {
+            if chosen_ids.contains(&inv.id) {
+                allocation.insert(inv.id.clone(), inv.amount_cents);
+            }
+        }
+        let gap = target_cents - chosen_sum_cents;
+        if gap > 0 {
+            let mut candidates: Vec<&InvoiceCents> = group
+                .iter()
+                .filter(|inv| !chosen_ids.contains(&inv.id) && inv.amount_cents >= gap)
+                .collect();
+            candidates.sort_by_key(|inv| inv.amount_cents);
+
+            if let Some(candidate) = candidates.first() {
+                allocation.insert(candidate.id.clone(), gap);
+            } else {
+                // 无单张 >= gap，用最大未选项的全部
+                let mut remaining: Vec<&InvoiceCents> = group
+                    .iter()
+                    .filter(|inv| !chosen_ids.contains(&inv.id))
+                    .collect();
+                remaining.sort_by(|a, b| b.amount_cents.cmp(&a.amount_cents));
+                if let Some(inv) = remaining.first() {
+                    allocation.insert(inv.id.clone(), gap.min(inv.amount_cents));
+                }
+            }
+        }
+    }
+
+    // 未分配的填 0
+    for inv in group {
+        allocation.entry(inv.id.clone()).or_insert(0);
+    }
+    allocation
+}
+
+/// 分组分配：高优先级（餐饮+近过期）放 H，其余放 L。
+/// sum(H) > target：只在 H 中求解，L 全为 0。
+/// sum(H) <= target：H 全满用，剩余由 L 补齐。
+fn grouped_allocate(
+    invoice_cents: &[InvoiceCents],
+    target_cents: i64,
+    high_ids: &HashSet<String>,
+) -> Option<HashMap<String, i64>> {
+    let (high, low): (Vec<InvoiceCents>, Vec<InvoiceCents>) = invoice_cents
+        .iter()
+        .cloned()
+        .partition(|inv| high_ids.contains(&inv.id));
+
+    let sum_h: i64 = high.iter().map(|i| i.amount_cents).sum();
+
+    if sum_h > target_cents {
+        // Case A：只在 H 中求解
+        let dp = subset_sum_dp_bitmask(&high, target_cents)?;
+        let mut alloc = fill_allocation_from_chosen(
+            &high,
+            &dp.chosen_ids,
+            dp.chosen_sum_cents,
+            target_cents,
+        );
+        for inv in &low {
+            alloc.entry(inv.id.clone()).or_insert(0);
+        }
+        Some(alloc)
+    } else {
+        // Case B/C：H 全部满用，L 补余额
+        let remaining = target_cents - sum_h;
+        let mut allocation: HashMap<String, i64> = HashMap::new();
+        for inv in &high {
+            allocation.insert(inv.id.clone(), inv.amount_cents);
+        }
+        if remaining == 0 {
+            for inv in &low {
+                allocation.insert(inv.id.clone(), 0);
+            }
+            return Some(allocation);
+        }
+        let dp = subset_sum_dp_bitmask(&low, remaining)?;
+        let alloc_l = fill_allocation_from_chosen(
+            &low,
+            &dp.chosen_ids,
+            dp.chosen_sum_cents,
+            remaining,
+        );
+        for (id, amt) in alloc_l {
+            allocation.insert(id, amt);
+        }
+        Some(allocation)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -537,5 +676,90 @@ mod tests {
             .map(|i| ic(&format!("i{}", i), 100))
             .collect();
         assert!(subset_sum_dp_bitmask(&group, 10000).is_none());
+    }
+
+    fn make_params(target: f64, ym: Option<&str>, invs: Vec<InvoiceInput>) -> AllocateParams {
+        AllocateParams {
+            target_amount: target,
+            current_ym: ym.map(|s| s.to_string()),
+            invoices: invs,
+        }
+    }
+
+    fn get_reimb(result: &AllocateResult, id: &str) -> f64 {
+        result
+            .allocations
+            .iter()
+            .find(|a| a.invoice_id == id)
+            .map(|a| a.reimbursement_amount)
+            .unwrap_or(0.0)
+    }
+
+    #[test]
+    fn test_grouped_high_exceeds_target_low_zero() {
+        // H=[200,150] sum=350>180, L=[100]；期望 L=0，H 合计 180
+        let params = make_params(180.0, Some("2026-04"), vec![
+            make_inv("h1", 200.0, "餐饮服务", Some("2025-12-01")),
+            make_inv("h2", 150.0, "餐饮服务", Some("2025-12-01")),
+            make_inv("l1", 100.0, "技术服务费", None),
+        ]);
+        let result = allocate(params).unwrap();
+        let sum_h = get_reimb(&result, "h1") + get_reimb(&result, "h2");
+        assert!((sum_h - 180.0).abs() < 0.01, "sum_h={}", sum_h);
+        assert_eq!(get_reimb(&result, "l1"), 0.0);
+    }
+
+    #[test]
+    fn test_grouped_high_equals_target() {
+        let params = make_params(200.0, Some("2026-04"), vec![
+            make_inv("h1", 200.0, "餐饮服务", Some("2025-12-01")),
+            make_inv("l1", 300.0, "技术服务费", None),
+        ]);
+        let result = allocate(params).unwrap();
+        assert_eq!(get_reimb(&result, "h1"), 200.0);
+        assert_eq!(get_reimb(&result, "l1"), 0.0);
+    }
+
+    #[test]
+    fn test_grouped_high_below_target_fills_from_low() {
+        // H=100, L=[200,50], target=250；H 全满，L 补 150
+        let params = make_params(250.0, Some("2026-04"), vec![
+            make_inv("h1", 100.0, "餐饮服务", Some("2025-12-15")),
+            make_inv("l1", 200.0, "技术服务费", None),
+            make_inv("l2", 50.0, "差旅费", None),
+        ]);
+        let result = allocate(params).unwrap();
+        assert_eq!(get_reimb(&result, "h1"), 100.0);
+        let l_total = get_reimb(&result, "l1") + get_reimb(&result, "l2");
+        assert!((l_total - 150.0).abs() < 0.01, "l_total={}", l_total);
+    }
+
+    #[test]
+    fn test_no_high_priority_falls_back_to_dp() {
+        // 无高优先级发票，退化为 L-only DP
+        let params = make_params(150.0, Some("2026-04"), vec![
+            make_inv("a", 100.0, "技术服务费", None),
+            make_inv("b", 80.0, "餐饮服务", Some("2026-02-01")), // 月差 2，非高优
+        ]);
+        let result = allocate(params).unwrap();
+        let total = get_reimb(&result, "a") + get_reimb(&result, "b");
+        assert!((total - 150.0).abs() < 0.01, "total={}", total);
+    }
+
+    #[test]
+    fn test_target_zero_all_zero() {
+        let params = make_params(0.0, Some("2026-04"), vec![
+            make_inv("a", 100.0, "技术服务费", None),
+        ]);
+        let result = allocate(params).unwrap();
+        assert_eq!(get_reimb(&result, "a"), 0.0);
+    }
+
+    #[test]
+    fn test_target_exceeds_sum_errors() {
+        let params = make_params(200.0, None, vec![
+            make_inv("a", 100.0, "", None),
+        ]);
+        assert!(allocate(params).is_err());
     }
 }
