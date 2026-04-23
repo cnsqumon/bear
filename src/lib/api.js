@@ -35,6 +35,7 @@ const api = {
   ocrRecognize: (filePath) => invoke('cmd_ocr_recognize', { filePath }),
   loadConfig: () => invoke('cmd_config_load'),
   saveConfig: (config) => invoke('cmd_config_save', { config }),
+  deleteFiles: (filePaths) => invoke('cmd_delete_files', { filePaths }),
 };
 
 export default api;

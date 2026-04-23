@@ -5,7 +5,7 @@ import { InputNumber, Button, Space, Modal, Radio, message } from 'antd';
 import { CalculatorOutlined, ExportOutlined } from '@ant-design/icons';
 import api from '../lib/api';
 
-export default function AllocationPanel({ invoices, onAllocationComplete }) {
+export default function AllocationPanel({ invoices, onAllocationComplete, onExportDone }) {
   const [targetAmount, setTargetAmount] = useState(null);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -127,7 +127,39 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
       });
 
       if (result.success) {
-        message.success(`导出成功: ${result.data.zipFileName}（${result.data.fileCount} 个文件）`);
+        const exportedIds = exportInvoices.map((inv) => inv.id);
+        const exportedPaths = exportInvoices.map((inv) => inv.filePath);
+
+        if (exportConfig.deleteSourceAfterExport) {
+          try {
+            const delResult = await api.deleteFiles(exportedPaths);
+            if (delResult.success) {
+              const { deleted, failed } = delResult.data;
+              if (failed.length === 0) {
+                message.success(
+                  `导出成功：${result.data.zipFileName}，已删除 ${deleted} 个源文件`
+                );
+              } else {
+                const failedNames = failed.map((f) => f.fileName).join('、');
+                message.warning(
+                  `导出成功，已删除 ${deleted} 个源文件；${failed.length} 个删除失败：${failedNames}`
+                );
+              }
+            } else {
+              message.warning(`导出成功，但删除源文件失败：${delResult.error || '未知错误'}`);
+            }
+          } catch (e) {
+            message.warning(`导出成功，但删除源文件出错：${e.message || e}`);
+          }
+        } else {
+          message.success(
+            `导出成功: ${result.data.zipFileName}（${result.data.fileCount} 个文件）`
+          );
+        }
+
+        if (onExportDone) {
+          onExportDone(exportedIds);
+        }
       } else {
         message.error(result.error || '导出失败');
       }

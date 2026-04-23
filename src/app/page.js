@@ -195,6 +195,12 @@ export default function Home() {
     );
   };
 
+  const handleExportDone = (exportedIds) => {
+    setInvoices((prev) => prev.filter((inv) => !exportedIds.includes(inv.id)));
+    setSelectedRowKeys((prev) => prev.filter((key) => !exportedIds.includes(key)));
+    setAllocationKey((k) => k + 1);
+  };
+
   if (currentPage === 'settings') {
     return <SettingsPage onBack={() => setCurrentPage('main')} />;
   }
@@ -249,6 +255,7 @@ export default function Home() {
           key={allocationKey}
           invoices={invoices}
           onAllocationComplete={handleAllocationComplete}
+          onExportDone={handleExportDone}
         />
       </div>
 
