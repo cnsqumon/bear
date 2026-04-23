@@ -108,7 +108,7 @@ export default function AllocationPanel({ invoices, onAllocationComplete, onExpo
       return;
     }
 
-    const totalInvoiceAmount = invoices.reduce((s, inv) => s + (inv.invoiceAmount || 0), 0);
+    const totalInvoiceAmount = exportInvoices.reduce((s, inv) => s + (inv.invoiceAmount || 0), 0);
     const totalReimbursement = exportInvoices.reduce((s, inv) => s + inv.reimbursementAmount, 0);
 
     setExporting(true);
