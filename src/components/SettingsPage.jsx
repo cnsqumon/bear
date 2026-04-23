@@ -74,6 +74,7 @@ export default function SettingsPage({ onBack }) {
             initialValues={{
               name: '',
               reimbursementTypes: [...ALL_REIMBURSEMENT_TYPES],
+              deleteSourceAfterExport: false,
             }}
           >
             <Form.Item
@@ -90,6 +91,14 @@ export default function SettingsPage({ onBack }) {
               extra="导出时仅展示已勾选的报销类型"
             >
               <Checkbox.Group options={ALL_REIMBURSEMENT_TYPES} />
+            </Form.Item>
+
+            <Form.Item
+              name="deleteSourceAfterExport"
+              valuePropName="checked"
+              extra="导出成功后自动删除用到的 PDF 源文件"
+            >
+              <Checkbox>导出后删除源发票</Checkbox>
             </Form.Item>
 
             <Form.Item>

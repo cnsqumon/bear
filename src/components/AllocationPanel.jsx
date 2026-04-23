@@ -30,11 +30,17 @@ export default function AllocationPanel({ invoices, onAllocationComplete }) {
 
     setLoading(true);
     try {
+      const now = new Date();
+      const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
       const result = await api.allocate({
         targetAmount,
+        currentYm,
         invoices: invoices.map((inv) => ({
           id: inv.id,
           invoiceAmount: inv.invoiceAmount,
+          invoiceContent: inv.invoiceContent,
+          invoiceDate: inv.invoiceDate,
         })),
       });
 

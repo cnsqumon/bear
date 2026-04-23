@@ -9,6 +9,7 @@ const api = {
       params: {
         targetAmount: params.targetAmount,
         invoices: params.invoices,
+        currentYm: params.currentYm,
       },
     }),
   exportZip: (params) =>
