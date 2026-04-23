@@ -17,6 +17,8 @@ pub struct OcrResult {
     pub invoice_amount: Option<f64>,
     #[serde(rename = "usdAmount")]
     pub usd_amount: Option<f64>,
+    #[serde(rename = "invoiceDate")]
+    pub invoice_date: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -29,6 +31,8 @@ struct OcrResponse {
     invoice_amount: Option<f64>,
     #[serde(rename = "usdAmount")]
     usd_amount: Option<f64>,
+    #[serde(rename = "invoiceDate")]
+    invoice_date: Option<String>,
 }
 
 struct ServiceInner {
@@ -280,12 +284,14 @@ impl OcrState {
                                         invoice_content: None,
                                         invoice_amount: None,
                                         usd_amount: None,
+                                        invoice_date: None,
                                     });
                                 }
                                 return Ok(OcrResult {
                                     invoice_content: resp.invoice_content,
                                     invoice_amount: resp.invoice_amount,
                                     usd_amount: resp.usd_amount,
+                                    invoice_date: resp.invoice_date,
                                 });
                             }
                             Err(_) => {
