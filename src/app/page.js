@@ -8,7 +8,7 @@ import InvoiceTable from '../components/InvoiceTable';
 import SummaryBar from '../components/SummaryBar';
 import AllocationPanel from '../components/AllocationPanel';
 import ForeignBillTab from '../components/ForeignBillTab';
-import { generateId } from '../lib/utils';
+import { generateId, isCatering, monthDiff } from '../lib/utils';
 import api from '../lib/api';
 
 const { Title } = Typography;
@@ -80,6 +80,32 @@ export default function Home() {
 
     setOcrLoading(false);
     setInvoices(updatedInvoices);
+
+    // 检测本批次（pending 集合）中的过期餐饮发票
+    const expiredInBatch = updatedInvoices.filter((inv) => {
+      if (!pending.some((p) => p.id === inv.id)) return false;
+      if (!isCatering(inv.invoiceContent)) return false;
+      if (!inv.invoiceDate) return false;
+      const diff = monthDiff(inv.invoiceDate);
+      return diff !== null && diff > 3;
+    });
+
+    if (expiredInBatch.length > 0) {
+      Modal.warning({
+        title: '发现超过 3 个月的餐饮发票',
+        width: 520,
+        content: (
+          <div>
+            <p style={{ marginBottom: 8 }}>以下餐饮发票已超过 3 个月，建议删除后重开：</p>
+            <ul style={{ marginLeft: 16, maxHeight: 240, overflowY: 'auto' }}>
+              {expiredInBatch.map((inv) => (
+                <li key={inv.id}>{inv.fileName}（{inv.invoiceDate}）</li>
+              ))}
+            </ul>
+          </div>
+        ),
+      });
+    }
 
     if (failCount === 0) {
       message.success(`识别完成：成功 ${successCount} 张`);
