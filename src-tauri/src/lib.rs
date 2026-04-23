@@ -38,6 +38,21 @@ impl<T: Serialize> CommandResult<T> {
     }
 }
 
+#[derive(Debug, Serialize)]
+struct FailedFile {
+    #[serde(rename = "filePath")]
+    file_path: String,
+    #[serde(rename = "fileName")]
+    file_name: String,
+    reason: String,
+}
+
+#[derive(Debug, Serialize)]
+struct DeleteResult {
+    deleted: usize,
+    failed: Vec<FailedFile>,
+}
+
 #[tauri::command]
 async fn cmd_select_files(app: tauri::AppHandle) -> Vec<String> {
     use tauri_plugin_dialog::DialogExt;
@@ -114,6 +129,29 @@ async fn cmd_config_save(app: tauri::AppHandle, config: UserConfig) -> CommandRe
 }
 
 #[tauri::command]
+async fn cmd_delete_files(file_paths: Vec<String>) -> CommandResult<DeleteResult> {
+    let mut deleted = 0usize;
+    let mut failed = Vec::new();
+    for path in file_paths {
+        match std::fs::remove_file(&path) {
+            Ok(_) => deleted += 1,
+            Err(e) => {
+                let file_name = std::path::Path::new(&path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path.clone());
+                failed.push(FailedFile {
+                    file_path: path.clone(),
+                    file_name,
+                    reason: e.to_string(),
+                });
+            }
+        }
+    }
+    CommandResult::ok(DeleteResult { deleted, failed })
+}
+
+#[tauri::command]
 async fn cmd_ocr_recognize(
     state: tauri::State<'_, ocr::OcrState>,
     file_path: String,
@@ -148,6 +186,7 @@ pub fn run() {
             cmd_export_foreign_zip,
             cmd_config_load,
             cmd_config_save,
+            cmd_delete_files,
             cmd_ocr_recognize,
         ])
         .build(tauri::generate_context!())
