@@ -5,10 +5,12 @@
 ## 功能
 
 - **批量导入**：选择多个 PDF 发票文件，在表格中展示
-- **自动 OCR 识别**：导入文件时自动使用本地 PaddleOCR 识别发票内容和金额，无需网络、无需 API 密钥
-- **手动填写**：填写每张发票的开票内容和发票金额，点击文件名可打开原文件确认
-- **智能分配**：输入目标实报金额，系统自动分配（贪心 + 动态规划算法）
-- **ZIP 导出**：将符合条件的发票重命名后打包为 ZIP 文件
+- **自动 OCR 识别**：导入文件时自动使用本地 pdfplumber 识别发票内容、金额和开票日期，无需网络、无需 API 密钥
+- **手动填写**：填写每张发票的开票内容、发票金额和开票日期，点击文件名可打开原文件确认
+- **餐饮发票过期预警**：自动标记超过 3 个月的餐饮发票（红色）和即将到期的发票（黄色），并在导入时弹窗提示
+- **智能分配**：输入目标实报金额，优先使用近过期餐饮发票，再用分精度 01 背包 DP 精确分配剩余额度
+- **ZIP 导出**：将符合条件的发票重命名后打包为 ZIP 文件，导出后自动清理列表；可选导出后删除磁盘源文件
+- **境外账单**：AI 服务境外账单识别与 ZIP 打包导出（美元金额 + 汇率换算）
 
 ## 技术栈
 
@@ -35,9 +37,18 @@ python3 -m venv .venv
 
 ### 启动开发环境
 
+> **注意**：开发模式同样依赖已编译的 `src-tauri/resources/ocr_bridge` 可执行文件。
+> 每次修改 `scripts/ocr_bridge.py` 后都需要重新编译并复制，否则运行的仍是旧版本。
+
 ```bash
 # 安装 Node.js 依赖
 npm install
+
+# 编译 OCR bridge 并复制到资源目录（首次或修改 ocr_bridge.py 后必须执行）
+.venv/bin/pip install nuitka
+.venv/bin/python pyinstaller/build_ocr_bridge.py
+mkdir -p src-tauri/resources
+cp extraResources/ocr_bridge src-tauri/resources/
 
 # 启动 Tauri 开发模式（自动启动 Next.js + Tauri 窗口）
 npm run tauri:dev
@@ -48,8 +59,8 @@ npm run tauri:dev
 ### 本地构建
 
 ```bash
-# 打包 OCR 可执行文件（需在目标平台上执行）
-.venv/bin/pip install pyinstaller
+# 打包 OCR 可执行文件（需在目标平台上执行，使用 Nuitka 编译）
+.venv/bin/pip install nuitka
 .venv/bin/python pyinstaller/build_ocr_bridge.py
 
 # 复制 OCR bridge 到 Tauri 资源目录
@@ -104,13 +115,14 @@ bear/
 │   ├── app/                   # Next.js 页面
 │   │   └── page.js            # 主页面
 │   ├── components/            # UI 组件
-│   │   ├── InvoiceTable.jsx
-│   │   ├── AllocationPanel.jsx
-│   │   ├── SettingsPage.jsx
-│   │   └── SummaryBar.jsx
+│   │   ├── InvoiceTable.jsx   # 发票列表（含日期列、行色标记）
+│   │   ├── AllocationPanel.jsx# 实报金额分配 + 导出
+│   │   ├── SettingsPage.jsx   # 设置页
+│   │   ├── SummaryBar.jsx     # 汇总栏
+│   │   └── ForeignBillTab.jsx # AI 境外账单标签页
 │   └── lib/
 │       ├── api.js             # Tauri invoke 桥接
-│       └── utils.js           # 前端工具函数
+│       └── utils.js           # isCatering / monthDiff / isValidDate 等工具函数
 ├── scripts/
 │   └── ocr_bridge.py          # PDF 文本提取 Python bridge 脚本
 ├── pyinstaller/               # PyInstaller 打包配置
