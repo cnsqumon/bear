@@ -28,6 +28,7 @@ import sys
 import os
 import re
 import io
+import unicodedata
 
 # Force UTF-8 output on Windows (default is GBK/cp936)
 if sys.stdout.encoding != 'utf-8':
@@ -242,7 +243,8 @@ def extract_invoice_date(page_texts):
     """
     if not page_texts:
         return None
-    full_text = "\n".join(page_texts)
+    # Normalize Kangxi radical variants (e.g. ⽉ U+2F46 → 月) so regexes match consistently
+    full_text = unicodedata.normalize('NFKC', "\n".join(page_texts))
 
     # Primary: 开票日期： 2026年04月02日
     m = re.search(r"开票日期[：:\s]*(\d{4})年(\d{1,2})月(\d{1,2})日", full_text)
@@ -328,12 +330,13 @@ def main():
         sys.exit(1)
 
     page_texts = extract_text_from_pdf(pdf_path)
-    invoice_content, invoice_amount = extract_invoice_fields(page_texts)
+    invoice_content, invoice_amount, invoice_category = extract_invoice_fields(page_texts)
     usd_amount = extract_usd_amount(page_texts)
     invoice_date = extract_invoice_date(page_texts)
 
     output = {
         "invoiceContent": invoice_content,
+        "invoiceCategory": invoice_category,
         "invoiceAmount": invoice_amount,
         "usdAmount": usd_amount,
         "invoiceDate": invoice_date,
