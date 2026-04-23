@@ -367,6 +367,9 @@ struct BitmaskDpResult {
 
 /// 1D 位掩码 DP：在 group 中求子集和最接近 target（不超过）的子集。
 /// 返回 None 表示不适用（超出容量限制），调用者应回退元级 DP。
+/// 找 group 中所有子集和 >= target_cents 的那个"最小和"子集。
+/// 浪费 = 子集和 - target_cents，选出的子集中最小元素 > 浪费（可证），
+/// 因此只需对最小元素做 partial，其余全满用即可。
 fn subset_sum_dp_bitmask(
     group: &[InvoiceCents],
     target_cents: i64,
@@ -377,11 +380,27 @@ fn subset_sum_dp_bitmask(
     if group.len() > BITMASK_DP_MAX_INVOICES {
         return None;
     }
-    if target_cents > BITMASK_DP_MAX_CENTS {
+
+    // target = 0：空子集即可
+    if target_cents == 0 {
+        return Some(BitmaskDpResult {
+            chosen_ids: HashSet::new(),
+            chosen_sum_cents: 0,
+        });
+    }
+
+    let sum_all: i64 = group.iter().map(|i| i.amount_cents.max(0)).sum();
+    if sum_all < target_cents {
+        return None;
+    }
+    let max_amt: i64 = group.iter().map(|i| i.amount_cents).max().unwrap_or(0);
+    // 最小 >= target 的子集和 <= target + max_amt（去掉一张仍 ≥ target 会矛盾最小性）
+    let upper = (target_cents + max_amt).min(sum_all);
+    if upper > BITMASK_DP_MAX_CENTS {
         return None;
     }
 
-    let cap = target_cents as usize;
+    let cap = upper as usize;
     let n = group.len();
     let mut dp: Vec<Option<u128>> = vec![None; cap + 1];
     dp[0] = Some(0u128);
@@ -403,15 +422,17 @@ fn subset_sum_dp_bitmask(
         }
     }
 
-    // 找最大的可达 j ≤ cap
-    let mut best_j: usize = 0;
-    for j in (0..=cap).rev() {
+    // 找最小的 j >= target 且 dp[j] 可达
+    let target_u = target_cents as usize;
+    let mut best_j: Option<usize> = None;
+    for j in target_u..=cap {
         if dp[j].is_some() {
-            best_j = j;
+            best_j = Some(j);
             break;
         }
     }
-    let mask = dp[best_j].unwrap_or(0u128);
+    let best_j = best_j?;
+    let mask = dp[best_j].unwrap();
 
     let mut chosen_ids = HashSet::new();
     for i in 0..n {
@@ -426,8 +447,9 @@ fn subset_sum_dp_bitmask(
     })
 }
 
-/// 根据已选子集 chosen_ids 和目标金额，构造 group 内所有发票的分配结果。
-/// chosen 中的发票默认满用；必要时选一张未选发票 partial 补齐 gap。
+/// 根据"最小子集和 >= target"的 DP 结果构造分配：
+/// 子集最小的那张做 partial（金额 - gap），其余子集成员全满用，非子集 0。
+/// 当 chosen_sum == target 时整体全满用。
 fn fill_allocation_from_chosen(
     group: &[InvoiceCents],
     chosen_ids: &HashSet<String>,
@@ -435,62 +457,28 @@ fn fill_allocation_from_chosen(
     target_cents: i64,
 ) -> HashMap<String, i64> {
     let mut allocation: HashMap<String, i64> = HashMap::new();
+    let gap = chosen_sum_cents - target_cents;
 
-    if chosen_sum_cents >= target_cents {
-        // 子集和 >= target：子集按金额升序，最后一张 partial 补齐
+    let mut smallest_id: Option<String> = None;
+    if gap > 0 {
         let mut chosen_arr: Vec<&InvoiceCents> = group
             .iter()
             .filter(|inv| chosen_ids.contains(&inv.id))
             .collect();
         chosen_arr.sort_by_key(|inv| inv.amount_cents);
-
-        let mut assigned: i64 = 0;
-        for inv in chosen_arr {
-            let needed = target_cents - assigned;
-            if needed <= 0 {
-                allocation.insert(inv.id.clone(), 0);
-            } else if inv.amount_cents <= needed {
-                allocation.insert(inv.id.clone(), inv.amount_cents);
-                assigned += inv.amount_cents;
-            } else {
-                allocation.insert(inv.id.clone(), needed);
-                assigned += needed;
-            }
-        }
-    } else {
-        // 子集和 < target：子集全满用，从未选中找 partial
-        for inv in group {
-            if chosen_ids.contains(&inv.id) {
-                allocation.insert(inv.id.clone(), inv.amount_cents);
-            }
-        }
-        let gap = target_cents - chosen_sum_cents;
-        if gap > 0 {
-            let mut candidates: Vec<&InvoiceCents> = group
-                .iter()
-                .filter(|inv| !chosen_ids.contains(&inv.id) && inv.amount_cents >= gap)
-                .collect();
-            candidates.sort_by_key(|inv| inv.amount_cents);
-
-            if let Some(candidate) = candidates.first() {
-                allocation.insert(candidate.id.clone(), gap);
-            } else {
-                // 无单张 >= gap，用最大未选项的全部
-                let mut remaining: Vec<&InvoiceCents> = group
-                    .iter()
-                    .filter(|inv| !chosen_ids.contains(&inv.id))
-                    .collect();
-                remaining.sort_by(|a, b| b.amount_cents.cmp(&a.amount_cents));
-                if let Some(inv) = remaining.first() {
-                    allocation.insert(inv.id.clone(), gap.min(inv.amount_cents));
-                }
-            }
+        if let Some(inv) = chosen_arr.first() {
+            smallest_id = Some(inv.id.clone());
         }
     }
 
-    // 未分配的填 0
     for inv in group {
-        allocation.entry(inv.id.clone()).or_insert(0);
+        if !chosen_ids.contains(&inv.id) {
+            allocation.insert(inv.id.clone(), 0);
+        } else if Some(&inv.id) == smallest_id.as_ref() {
+            allocation.insert(inv.id.clone(), inv.amount_cents - gap);
+        } else {
+            allocation.insert(inv.id.clone(), inv.amount_cents);
+        }
     }
     allocation
 }
@@ -648,34 +636,57 @@ mod tests {
     }
 
     #[test]
-    fn test_bitmask_dp_closest_below() {
-        // target 150 元，发票 [60,40,40,40]，最佳 ≤ 150 为 60+40+40=140
+    fn test_bitmask_dp_min_ge_target() {
+        // target 150，发票 [60,40,40,40]，最小 ≥ 150 为 60+40+40+40=180
         let group = vec![ic("a", 6000), ic("b", 4000), ic("c", 4000), ic("d", 4000)];
         let result = subset_sum_dp_bitmask(&group, 15000).unwrap();
-        assert_eq!(result.chosen_sum_cents, 14000);
-        assert_eq!(result.chosen_ids.len(), 3);
+        assert_eq!(result.chosen_sum_cents, 18000);
+        assert_eq!(result.chosen_ids.len(), 4);
     }
 
     #[test]
-    fn test_bitmask_dp_empty_group() {
+    fn test_bitmask_dp_single_item_covers_target() {
+        // target 99，发票 [110,33.63,59.80,71.66]，最小 ≥ 99 为 33.63+71.66=105.29
+        let group = vec![ic("a", 11000), ic("b", 3363), ic("c", 5980), ic("d", 7166)];
+        let result = subset_sum_dp_bitmask(&group, 9900).unwrap();
+        assert_eq!(result.chosen_sum_cents, 10529);
+        assert_eq!(result.chosen_ids, HashSet::from(["b".into(), "d".into()]));
+    }
+
+    #[test]
+    fn test_bitmask_dp_empty_group_zero_target() {
         let group: Vec<InvoiceCents> = vec![];
-        let result = subset_sum_dp_bitmask(&group, 10000).unwrap();
+        let result = subset_sum_dp_bitmask(&group, 0).unwrap();
         assert_eq!(result.chosen_sum_cents, 0);
         assert!(result.chosen_ids.is_empty());
     }
 
     #[test]
-    fn test_bitmask_dp_all_items_exceed_target() {
+    fn test_bitmask_dp_empty_group_nonzero_target_unreachable() {
+        let group: Vec<InvoiceCents> = vec![];
+        assert!(subset_sum_dp_bitmask(&group, 10000).is_none());
+    }
+
+    #[test]
+    fn test_bitmask_dp_single_oversized_item_covers() {
         let group = vec![ic("big", 50000)];
         let result = subset_sum_dp_bitmask(&group, 10000).unwrap();
-        assert_eq!(result.chosen_sum_cents, 0);
-        assert!(result.chosen_ids.is_empty());
+        assert_eq!(result.chosen_sum_cents, 50000);
+        assert_eq!(result.chosen_ids, HashSet::from(["big".into()]));
     }
 
     #[test]
-    fn test_bitmask_dp_rejects_oversized_target() {
+    fn test_bitmask_dp_target_unreachable() {
         let group = vec![ic("a", 100)];
         assert!(subset_sum_dp_bitmask(&group, 3_000_000).is_none());
+    }
+
+    #[test]
+    fn test_bitmask_dp_rejects_oversized_upper() {
+        // sum_all + max_amt > BITMASK_DP_MAX_CENTS 时回退
+        let big = 1_500_000i64;
+        let group = vec![ic("a", big), ic("b", big)];
+        assert!(subset_sum_dp_bitmask(&group, big + 10).is_none());
     }
 
     #[test]
@@ -769,5 +780,32 @@ mod tests {
             make_inv("a", 100.0, "", None),
         ]);
         assert!(allocate(params).is_err());
+    }
+
+    #[test]
+    fn test_scenario_700_with_one_high_priority_catering() {
+        let mut inv_601 = make_inv("601", 601.0, "餐饮费", Some("2026-01-01"));
+        inv_601.invoice_category = Some("餐饮服务".into());
+        let params = AllocateParams {
+            target_amount: 700.0,
+            current_ym: Some("2026-04".into()),
+            invoices: vec![
+                make_inv("110", 110.0, "餐饮服务", Some("2026-02-09")),
+                inv_601,
+                make_inv("33", 33.63, "零食", Some("2026-04-02")),
+                make_inv("59", 59.80, "零食", Some("2026-04-10")),
+                make_inv("71", 71.66, "饮品、零食", Some("2026-04-02")),
+                make_inv("174", 174.36, "饮品、零食", Some("2026-04-02")),
+                make_inv("272", 272.84, "零食、饮品", Some("2026-04-10")),
+            ],
+        };
+        let res = allocate(params).unwrap();
+        for a in &res.allocations {
+            eprintln!("id={} amt={} reimb={}", a.invoice_id, a.invoice_amount, a.reimbursement_amount);
+        }
+        let total: f64 = res.allocations.iter().map(|a| a.reimbursement_amount).sum();
+        eprintln!("total reimb = {}", total);
+        assert!((total - 700.0).abs() < 0.01, "total {} != 700", total);
+        assert_eq!(get_reimb(&res, "601"), 601.0);
     }
 }
