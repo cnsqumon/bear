@@ -2,7 +2,7 @@
 
 import { Table, Input, InputNumber, Button, Popconfirm, message } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
-import { isValidAmount } from '../lib/utils';
+import { isValidAmount, isValidDate, isCatering, monthDiff } from '../lib/utils';
 
 export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete, selectedRowKeys, onSelectionChange }) {
   const handleFieldChange = (id, field, value) => {
@@ -18,6 +18,30 @@ export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete,
   const handleAmountBlur = (id, value) => {
     if (value !== null && value !== undefined && value !== '' && !isValidAmount(value)) {
       message.warning('发票金额必须为正数，最多两位小数');
+    }
+  };
+
+  const handleDateChange = (id, value) => {
+    handleFieldChange(id, 'invoiceDate', value === '' ? null : value);
+  };
+
+  const handleDateBlur = (id, value) => {
+    if (value && !isValidDate(value)) {
+      message.warning('开票日期格式需为 YYYY-MM-DD');
+      return;
+    }
+    const invoice = invoices.find((inv) => inv.id === id);
+    if (!invoice) return;
+    if (value && value !== '' && invoice.invoiceDateSource !== 'ocr') {
+      const updated = invoices.map((inv) =>
+        inv.id === id ? { ...inv, invoiceDate: value, invoiceDateSource: 'manual' } : inv
+      );
+      onChange(updated);
+    } else if (value === '' && invoice.invoiceDateSource === 'manual') {
+      const updated = invoices.map((inv) =>
+        inv.id === id ? { ...inv, invoiceDate: null, invoiceDateSource: null } : inv
+      );
+      onChange(updated);
     }
   };
 
@@ -50,6 +74,21 @@ export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete,
           value={text}
           placeholder="请输入开票内容"
           onChange={(e) => handleFieldChange(record.id, 'invoiceContent', e.target.value)}
+        />
+      ),
+    },
+    {
+      title: '开票日期',
+      dataIndex: 'invoiceDate',
+      key: 'invoiceDate',
+      width: 130,
+      render: (text, record) => (
+        <Input
+          value={text || ''}
+          placeholder="YYYY-MM-DD"
+          readOnly={record.invoiceDateSource === 'ocr'}
+          onChange={(e) => handleDateChange(record.id, e.target.value)}
+          onBlur={(e) => handleDateBlur(record.id, e.target.value.trim())}
         />
       ),
     },
@@ -106,6 +145,14 @@ export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete,
       scroll={{ y: 400 }}
       size="middle"
       locale={{ emptyText: '请点击上方按钮选择发票文件' }}
+      rowClassName={(record) => {
+        if (!isCatering(record.invoiceContent) || !record.invoiceDate) return '';
+        const diff = monthDiff(record.invoiceDate);
+        if (diff === null) return '';
+        if (diff > 3) return 'row-expired';
+        if (diff === 3) return 'row-expiring';
+        return '';
+      }}
       rowSelection={selectedRowKeys !== undefined ? {
         type: 'checkbox',
         selectedRowKeys,
