@@ -61,6 +61,13 @@ export default function Home() {
             if (updatedInvoices[idx].invoiceAmount === null && result.data.invoiceAmount !== null) {
               updatedInvoices[idx] = { ...updatedInvoices[idx], invoiceAmount: result.data.invoiceAmount };
             }
+            if (updatedInvoices[idx].invoiceDate === null && result.data.invoiceDate) {
+              updatedInvoices[idx] = {
+                ...updatedInvoices[idx],
+                invoiceDate: result.data.invoiceDate,
+                invoiceDateSource: 'ocr',
+              };
+            }
           }
           successCount++;
         } else {
@@ -125,6 +132,8 @@ export default function Home() {
           invoiceContent: '',
           invoiceAmount: null,
           reimbursementAmount: null,
+          invoiceDate: null,
+          invoiceDateSource: null,
         };
       });
 
