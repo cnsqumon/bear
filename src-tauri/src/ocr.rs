@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
@@ -95,7 +95,7 @@ impl OcrState {
         None
     }
 
-    fn get_ocr_command(bridge_path: &PathBuf) -> (String, Vec<String>) {
+    fn get_ocr_command(bridge_path: &Path) -> (String, Vec<String>) {
         let path_str = bridge_path.to_string_lossy().to_string();
 
         // If it's a .py file, use Python

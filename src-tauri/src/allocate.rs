@@ -197,33 +197,39 @@ fn greedy_allocate(
 fn dp_allocate(target_cents: i64, invoice_cents: &[InvoiceCents]) -> HashMap<String, i64> {
     // Convert to yuan-level integers to control DP table size
     let target_yuan = (target_cents / 100) as usize;
-    let n = invoice_cents.len();
     let amounts: Vec<usize> = invoice_cents
         .iter()
         .map(|inv| (inv.amount_cents / 100) as usize)
         .collect();
 
     // DP: dp[j] = max amount achievable with capacity j
+    // choice[j] = last item index for the optimal subset (u16::MAX = none)
     let mut dp = vec![0usize; target_yuan + 1];
-    let mut selected = vec![vec![false; target_yuan + 1]; n];
+    let mut choice: Vec<u16> = vec![u16::MAX; target_yuan + 1];
 
-    for i in 0..n {
-        for j in (amounts[i]..=target_yuan).rev() {
-            if dp[j - amounts[i]] + amounts[i] > dp[j] {
-                dp[j] = dp[j - amounts[i]] + amounts[i];
-                selected[i][j] = true;
+    for (i, &w) in amounts.iter().enumerate() {
+        if w == 0 || w > target_yuan {
+            continue;
+        }
+        for j in (w..=target_yuan).rev() {
+            let new_val = dp[j - w] + w;
+            if new_val > dp[j] {
+                dp[j] = new_val;
+                choice[j] = i as u16;
             }
         }
     }
 
-    // Backtrack to find chosen invoices
+    // Backtrack via last-index chain
     let mut chosen_ids: HashSet<String> = HashSet::new();
-    let mut j = target_yuan;
-    for i in (0..n).rev() {
-        if selected[i][j] {
-            chosen_ids.insert(invoice_cents[i].id.clone());
-            j -= amounts[i];
+    let mut cur = target_yuan;
+    while cur > 0 && choice[cur] != u16::MAX {
+        let i = choice[cur] as usize;
+        if chosen_ids.contains(&invoice_cents[i].id) {
+            break;
         }
+        chosen_ids.insert(invoice_cents[i].id.clone());
+        cur -= amounts[i];
     }
 
     // Calculate exact chosen total in cents
@@ -359,21 +365,23 @@ fn is_high_priority(inv: &InvoiceInput, current_ym: Option<(i32, i32)>) -> bool 
 const BITMASK_DP_MAX_CENTS: i64 = 2_000_000;
 const BITMASK_DP_MAX_INVOICES: usize = 128;
 
+/// last[j] 的哨兵值，表示该金额不可达。发票索引上限 127，255 不会冲突。
+const DP_SENTINEL: u8 = 255;
+
 #[derive(Debug)]
-struct BitmaskDpResult {
+struct SubsetSumResult {
     chosen_ids: HashSet<String>,
     chosen_sum_cents: i64,
 }
 
-/// 1D 位掩码 DP：在 group 中求子集和最接近 target（不超过）的子集。
+/// 1D 子集和 DP：用 last-index 回溯法代替位掩码存储。
+/// 内存 O(cap) 单字节数组，相比 u128 位掩码减少约 32 倍。
+/// 在 group 中求子集和最接近 target 的子集（最小和 >= target）。
 /// 返回 None 表示不适用（超出容量限制），调用者应回退元级 DP。
-/// 找 group 中所有子集和 >= target_cents 的那个"最小和"子集。
-/// 浪费 = 子集和 - target_cents，选出的子集中最小元素 > 浪费（可证），
-/// 因此只需对最小元素做 partial，其余全满用即可。
 fn subset_sum_dp_bitmask(
     group: &[InvoiceCents],
     target_cents: i64,
-) -> Option<BitmaskDpResult> {
+) -> Option<SubsetSumResult> {
     if target_cents < 0 {
         return None;
     }
@@ -381,9 +389,8 @@ fn subset_sum_dp_bitmask(
         return None;
     }
 
-    // target = 0：空子集即可
     if target_cents == 0 {
-        return Some(BitmaskDpResult {
+        return Some(SubsetSumResult {
             chosen_ids: HashSet::new(),
             chosen_sum_cents: 0,
         });
@@ -401,9 +408,11 @@ fn subset_sum_dp_bitmask(
     }
 
     let cap = upper as usize;
-    let n = group.len();
-    let mut dp: Vec<Option<u128>> = vec![None; cap + 1];
-    dp[0] = Some(0u128);
+
+    // last[j] = 最后加入的物品索引；DP_SENTINEL 表示该金额不可达
+    // last[0] = 0，表示空集可达（0 不会被当作物品索引读取）
+    let mut last: Vec<u8> = vec![DP_SENTINEL; cap + 1];
+    last[0] = 0;
 
     for (i, inv) in group.iter().enumerate() {
         if inv.amount_cents <= 0 {
@@ -414,34 +423,26 @@ fn subset_sum_dp_bitmask(
             continue;
         }
         for j in (w..=cap).rev() {
-            if dp[j].is_none() {
-                if let Some(prev) = dp[j - w] {
-                    dp[j] = Some(prev | (1u128 << i));
-                }
+            if last[j] == DP_SENTINEL && last[j - w] != DP_SENTINEL {
+                last[j] = i as u8;
             }
         }
     }
 
-    // 找最小的 j >= target 且 dp[j] 可达
+    // 找最小的 j >= target 且可达
     let target_u = target_cents as usize;
-    let mut best_j: Option<usize> = None;
-    for j in target_u..=cap {
-        if dp[j].is_some() {
-            best_j = Some(j);
-            break;
-        }
-    }
-    let best_j = best_j?;
-    let mask = dp[best_j].unwrap();
+    let best_j = (target_u..=cap).find(|&j| last[j] != DP_SENTINEL)?;
 
+    // 回溯重建子集
     let mut chosen_ids = HashSet::new();
-    for i in 0..n {
-        if (mask >> i) & 1 == 1 {
-            chosen_ids.insert(group[i].id.clone());
-        }
+    let mut cur = best_j;
+    while cur > 0 {
+        let idx = last[cur] as usize;
+        chosen_ids.insert(group[idx].id.clone());
+        cur -= group[idx].amount_cents as usize;
     }
 
-    Some(BitmaskDpResult {
+    Some(SubsetSumResult {
         chosen_ids,
         chosen_sum_cents: best_j as i64,
     })

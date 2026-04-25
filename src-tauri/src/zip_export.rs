@@ -182,7 +182,7 @@ pub async fn export_zip(params: ExportParams) -> Result<ExportResult, String> {
             )
         };
 
-        zip.start_file(&internal_name, options.clone())
+        zip.start_file(&internal_name, options)
             .map_err(|e| format!("写入 ZIP 条目失败: {}", e))?;
 
         let mut src_file = fs::File::open(&inv.file_path)
@@ -286,7 +286,7 @@ pub async fn export_foreign_zip(params: ForeignExportParams) -> Result<ExportRes
         };
         used_names.insert(internal_name.clone());
 
-        zip.start_file(&internal_name, options.clone())
+        zip.start_file(&internal_name, options)
             .map_err(|e| format!("写入 ZIP 条目失败: {}", e))?;
 
         let mut src_file = fs::File::open(&inv.file_path)
