@@ -36,6 +36,17 @@ export default function Home() {
     );
     if (pending.length === 0) return;
 
+    // 加载配置，检查「仅餐饮发票」
+    let onlyCatering = false;
+    try {
+      const configResult = await api.loadConfig();
+      if (configResult.success && configResult.data) {
+        onlyCatering = configResult.data.onlyCatering === true;
+      }
+    } catch (_) {
+      // 配置加载失败，不启用过滤
+    }
+
     setOcrLoading(true);
     setOcrProgress({ current: 0, total: pending.length });
     abortRef.current = false;
@@ -83,7 +94,42 @@ export default function Home() {
     }
 
     setOcrLoading(false);
+
+    // 「仅餐饮发票」过滤：移除非餐饮发票
+    let removedNonCatering = [];
+    if (onlyCatering) {
+      removedNonCatering = updatedInvoices.filter(
+        (inv) => !isCatering(inv.invoiceCategory, inv.invoiceContent)
+      );
+      const remaining = updatedInvoices.filter(
+        (inv) => isCatering(inv.invoiceCategory, inv.invoiceContent)
+      );
+      // 只保留餐饮发票
+      updatedInvoices.length = 0;
+      updatedInvoices.push(...remaining);
+    }
+
     setInvoices(updatedInvoices);
+
+    // 提示被移除的非餐饮发票
+    if (removedNonCatering.length > 0) {
+      Modal.info({
+        title: '已移除非餐饮发票',
+        width: 520,
+        content: (
+          <div>
+            <p style={{ marginBottom: 8 }}>
+              根据「仅餐饮发票」设置，已自动移除以下 {removedNonCatering.length} 张非餐饮发票：
+            </p>
+            <ul style={{ marginLeft: 16, maxHeight: 240, overflowY: 'auto' }}>
+              {removedNonCatering.map((inv) => (
+                <li key={inv.id}>{inv.fileName}</li>
+              ))}
+            </ul>
+          </div>
+        ),
+      });
+    }
 
     // 检测本批次（pending 集合）中的过期餐饮发票
     const expiredInBatch = updatedInvoices.filter((inv) => {

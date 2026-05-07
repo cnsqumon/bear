@@ -128,6 +128,70 @@ async fn cmd_config_save(app: tauri::AppHandle, config: UserConfig) -> CommandRe
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct MoveFilesParams {
+    #[serde(rename = "filePaths")]
+    file_paths: Vec<String>,
+    #[serde(rename = "archiveDir")]
+    archive_dir: String,
+}
+
+#[derive(Debug, Serialize)]
+struct MoveFilesResult {
+    moved: usize,
+    failed: Vec<FailedFile>,
+}
+
+#[tauri::command]
+async fn cmd_move_files(params: MoveFilesParams) -> CommandResult<MoveFilesResult> {
+    let archive_dir = std::path::Path::new(&params.archive_dir);
+    if !archive_dir.exists() {
+        if let Err(e) = std::fs::create_dir_all(archive_dir) {
+            return CommandResult::err(format!("创建归档目录失败: {}", e));
+        }
+    }
+
+    let mut moved = 0usize;
+    let mut failed = Vec::new();
+    for path in &params.file_paths {
+        let src = std::path::Path::new(path);
+        let file_name = src
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.clone());
+
+        let dest = archive_dir.join(&file_name);
+        // 如果目标已存在，添加数字后缀
+        let dest = if dest.exists() {
+            let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| file_name.clone());
+            let ext = src.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
+            let ext_dot = if ext.is_empty() { String::new() } else { format!(".{}", ext) };
+            let mut counter = 1u32;
+            loop {
+                let candidate = archive_dir.join(format!("{}({}){}", stem, counter, ext_dot));
+                if !candidate.exists() {
+                    break candidate;
+                }
+                counter += 1;
+            }
+        } else {
+            dest
+        };
+
+        match std::fs::rename(src, &dest) {
+            Ok(_) => moved += 1,
+            Err(e) => {
+                failed.push(FailedFile {
+                    file_path: path.clone(),
+                    file_name,
+                    reason: e.to_string(),
+                });
+            }
+        }
+    }
+    CommandResult::ok(MoveFilesResult { moved, failed })
+}
+
 #[tauri::command]
 async fn cmd_delete_files(file_paths: Vec<String>) -> CommandResult<DeleteResult> {
     let mut deleted = 0usize;
@@ -187,6 +251,7 @@ pub fn run() {
             cmd_config_load,
             cmd_config_save,
             cmd_delete_files,
+            cmd_move_files,
             cmd_ocr_recognize,
         ])
         .build(tauri::generate_context!())

@@ -16,6 +16,8 @@ export default function SettingsPage({ onBack }) {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [pickingArchiveDir, setPickingArchiveDir] = useState(false);
+  const deleteSourceAfterExport = Form.useWatch('deleteSourceAfterExport', form);
 
   useEffect(() => {
     async function loadConfig() {
@@ -32,6 +34,20 @@ export default function SettingsPage({ onBack }) {
     }
     loadConfig();
   }, [form]);
+
+  const handleSelectArchiveDir = async () => {
+    setPickingArchiveDir(true);
+    try {
+      const dir = await api.selectDirectory();
+      if (dir) {
+        form.setFieldsValue({ archiveDir: dir });
+      }
+    } catch (error) {
+      message.error('选择目录失败');
+    } finally {
+      setPickingArchiveDir(false);
+    }
+  };
 
   const handleSave = async (values) => {
     setLoading(true);
@@ -75,6 +91,8 @@ export default function SettingsPage({ onBack }) {
               name: '',
               reimbursementTypes: [...ALL_REIMBURSEMENT_TYPES],
               deleteSourceAfterExport: false,
+              onlyCatering: false,
+              archiveDir: null,
             }}
           >
             <Form.Item
@@ -99,6 +117,33 @@ export default function SettingsPage({ onBack }) {
               extra="导出成功后自动删除用到的 PDF 源文件"
             >
               <Checkbox>导出后删除源发票</Checkbox>
+            </Form.Item>
+
+            {deleteSourceAfterExport && (
+              <Form.Item
+                label="归档发票目录"
+                name="archiveDir"
+                extra="设置后，导出时将发票移动到此目录而非删除"
+              >
+                <div className="flex gap-2">
+                  <Input
+                    value={form.getFieldValue('archiveDir') || ''}
+                    placeholder="未设置（将直接删除发票）"
+                    readOnly
+                  />
+                  <Button onClick={handleSelectArchiveDir} loading={pickingArchiveDir}>
+                    选择
+                  </Button>
+                </div>
+              </Form.Item>
+            )}
+
+            <Form.Item
+              name="onlyCatering"
+              valuePropName="checked"
+              extra="导入发票并完成 OCR 识别后，自动移除非餐饮发票"
+            >
+              <Checkbox>仅餐饮发票</Checkbox>
             </Form.Item>
 
             <Form.Item>

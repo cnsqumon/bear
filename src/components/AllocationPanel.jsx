@@ -132,25 +132,54 @@ export default function AllocationPanel({ invoices, onAllocationComplete, onExpo
         const exportedPaths = exportInvoices.map((inv) => inv.filePath);
 
         if (exportConfig.deleteSourceAfterExport) {
-          try {
-            const delResult = await api.deleteFiles(exportedPaths);
-            if (delResult.success) {
-              const { deleted, failed } = delResult.data;
-              if (failed.length === 0) {
-                message.success(
-                  `导出成功：${result.data.zipFileName}，已删除 ${deleted} 个源文件`
-                );
+          const archiveDir = exportConfig.archiveDir;
+          if (archiveDir) {
+            // 有归档目录：移动而非删除
+            try {
+              const moveResult = await api.moveFiles({
+                filePaths: exportedPaths,
+                archiveDir,
+              });
+              if (moveResult.success) {
+                const { moved, failed } = moveResult.data;
+                if (failed.length === 0) {
+                  message.success(
+                    `导出成功：${result.data.zipFileName}，已归档 ${moved} 个源文件`
+                  );
+                } else {
+                  const failedNames = failed.map((f) => f.fileName).join('、');
+                  message.warning(
+                    `导出成功，已归档 ${moved} 个源文件；${failed.length} 个归档失败：${failedNames}`
+                  );
+                }
               } else {
-                const failedNames = failed.map((f) => f.fileName).join('、');
-                message.warning(
-                  `导出成功，已删除 ${deleted} 个源文件；${failed.length} 个删除失败：${failedNames}`
-                );
+                message.warning(`导出成功，但归档源文件失败：${moveResult.error || '未知错误'}`);
               }
-            } else {
-              message.warning(`导出成功，但删除源文件失败：${delResult.error || '未知错误'}`);
+            } catch (e) {
+              message.warning(`导出成功，但归档源文件出错：${e.message || e}`);
             }
-          } catch (e) {
-            message.warning(`导出成功，但删除源文件出错：${e.message || e}`);
+          } else {
+            // 无归档目录：删除
+            try {
+              const delResult = await api.deleteFiles(exportedPaths);
+              if (delResult.success) {
+                const { deleted, failed } = delResult.data;
+                if (failed.length === 0) {
+                  message.success(
+                    `导出成功：${result.data.zipFileName}，已删除 ${deleted} 个源文件`
+                  );
+                } else {
+                  const failedNames = failed.map((f) => f.fileName).join('、');
+                  message.warning(
+                    `导出成功，已删除 ${deleted} 个源文件；${failed.length} 个删除失败：${failedNames}`
+                  );
+                }
+              } else {
+                message.warning(`导出成功，但删除源文件失败：${delResult.error || '未知错误'}`);
+              }
+            } catch (e) {
+              message.warning(`导出成功，但删除源文件出错：${e.message || e}`);
+            }
           }
         } else {
           message.success(

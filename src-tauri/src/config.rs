@@ -18,6 +18,10 @@ pub struct UserConfig {
     pub reimbursement_types: Vec<String>,
     #[serde(default, rename = "deleteSourceAfterExport")]
     pub delete_source_after_export: bool,
+    #[serde(default, rename = "onlyCatering")]
+    pub only_catering: bool,
+    #[serde(default, rename = "archiveDir")]
+    pub archive_dir: Option<String>,
 }
 
 fn default_reimbursement_types() -> Vec<String> {
@@ -33,6 +37,8 @@ impl Default for UserConfig {
             name: String::new(),
             reimbursement_types: default_reimbursement_types(),
             delete_source_after_export: false,
+            only_catering: false,
+            archive_dir: None,
         }
     }
 }
@@ -81,18 +87,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_legacy_config_missing_delete_flag() {
-        // 老版本 config.json 没有 deleteSourceAfterExport
+    fn test_legacy_config_missing_new_flags() {
+        // 老版本 config.json 没有 deleteSourceAfterExport / onlyCatering / archiveDir
         let json = r#"{"name":"张三","reimbursementTypes":["餐饮费"]}"#;
         let cfg: UserConfig = serde_json::from_str(json).unwrap();
         assert_eq!(cfg.name, "张三");
         assert_eq!(cfg.delete_source_after_export, false);
+        assert_eq!(cfg.only_catering, false);
+        assert_eq!(cfg.archive_dir, None);
     }
 
     #[test]
-    fn test_new_config_with_delete_flag() {
-        let json = r#"{"name":"李四","reimbursementTypes":["餐饮费"],"deleteSourceAfterExport":true}"#;
+    fn test_new_config_with_all_flags() {
+        let json = r#"{"name":"李四","reimbursementTypes":["餐饮费"],"deleteSourceAfterExport":true,"onlyCatering":true,"archiveDir":"/tmp/archive"}"#;
         let cfg: UserConfig = serde_json::from_str(json).unwrap();
         assert_eq!(cfg.delete_source_after_export, true);
+        assert_eq!(cfg.only_catering, true);
+        assert_eq!(cfg.archive_dir, Some("/tmp/archive".to_string()));
     }
 }

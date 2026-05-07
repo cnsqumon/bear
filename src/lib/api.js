@@ -36,6 +36,12 @@ const api = {
   loadConfig: () => invoke('cmd_config_load'),
   saveConfig: (config) => invoke('cmd_config_save', { config }),
   deleteFiles: (filePaths) => invoke('cmd_delete_files', { filePaths }),
+  moveFiles: (params) => invoke('cmd_move_files', {
+    params: {
+      filePaths: params.filePaths,
+      archiveDir: params.archiveDir,
+    },
+  }),
 };
 
 export default api;
