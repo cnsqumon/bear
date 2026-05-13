@@ -245,7 +245,7 @@ pub async fn export_foreign_zip(params: ForeignExportParams) -> Result<ExportRes
 
     let sanitized_name = sanitize_file_name(&params.name);
     let base_zip_name = format!(
-        "{}-其他-{}",
+        "{}-其他A-{}",
         sanitized_name,
         format_amount(params.total_cny)
     );

@@ -7,7 +7,7 @@ import api from '../lib/api';
 
 const ALL_REIMBURSEMENT_TYPES = [
   '采购费', '通讯费', '团建费', '交通费', '差旅费',
-  '招待费', '快递费', '服务费', '推广费', '其他',
+  '招待费', '快递费', '服务费', '推广费', '其他', '其他A',
 ];
 
 const { Title } = Typography;
