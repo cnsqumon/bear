@@ -14,12 +14,23 @@ on:
         options:
           - all
           - mac
+          - mac-intel
           - win
 
 jobs:
   build-mac:
-    runs-on: macos-latest
-    if: github.event.inputs.platform == 'all' || github.event.inputs.platform == 'mac' || github.event.inputs.platform == ''
+    name: build-${{ matrix.platform }}
+    runs-on: ${{ matrix.platform == 'mac-intel' && 'macos-15-intel' || 'macos-latest' }}
+    if: github.event.inputs.platform == 'all' || github.event.inputs.platform == 'mac' || github.event.inputs.platform == 'mac-intel' || github.event.inputs.platform == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: >-
+          ${{ fromJSON(
+            github.event.inputs.platform == 'mac' && '["mac"]' ||
+            github.event.inputs.platform == 'mac-intel' && '["mac-intel"]' ||
+            '["mac", "mac-intel"]'
+          ) }}
     
     steps:
     - name: Checkout code
@@ -58,6 +69,7 @@ jobs:
         mkdir -p src-tauri/resources
         cp extraResources/ocr_bridge src-tauri/resources/
         chmod +x src-tauri/resources/ocr_bridge
+        lipo -verify_arch ${{ matrix.platform == 'mac-intel' && 'x86_64' || 'arm64' }} src-tauri/resources/ocr_bridge
 
     - name: Inject version from git tag
       if: startsWith(github.ref, 'refs/tags/v')
@@ -89,7 +101,7 @@ jobs:
     - name: Upload macOS artifact
       uses: actions/upload-artifact@v5
       with:
-        name: bear-mac
+        name: bear-${{ matrix.platform }}
         path: src-tauri/target/release/bundle/dmg/*.dmg
         retention-days: 30
 
@@ -187,6 +199,7 @@ jobs:
       with:
         files: |
           artifacts/bear-mac/*.dmg
+          artifacts/bear-mac-intel/*.dmg
           artifacts/bear-windows/*.exe
         generate_release_notes: true
         draft: false

@@ -73,15 +73,16 @@ npm run tauri:build
 
 ### 自动化构建（GitHub Actions）
 
-项目配置了 GitHub Actions 自动化构建，支持 macOS 和 Windows 双平台：
+项目配置了 GitHub Actions 自动化构建，支持 macOS（Apple Silicon / Intel）和 Windows：
 
 #### 手动触发构建
 1. 进入 GitHub 项目的 **Actions** 页面
 2. 选择 **Build Bear App** 工作流
 3. 点击 **Run workflow**
 4. 选择构建平台：
-   - `all`: 同时构建 macOS 和 Windows 版本
-   - `mac`: 仅构建 macOS 版本
+   - `all`: 同时构建 macOS Apple Silicon、macOS Intel 和 Windows 版本
+   - `mac`: 仅构建 macOS Apple Silicon（arm64）版本
+   - `mac-intel`: 仅构建 macOS Intel（x86_64）版本
    - `win`: 仅构建 Windows 版本
 
 #### 自动发布构建
@@ -92,7 +93,8 @@ git push origin v2.0.0
 ```
 
 #### 构建产物
-- **macOS**: `.dmg` 安装包
+- **macOS Apple Silicon**: `.dmg` 安装包，构建产物名为 `bear-mac`
+- **macOS Intel**: `.dmg` 安装包，构建产物名为 `bear-mac-intel`
 - **Windows**: `.exe` 安装包
 
 构建完成后会自动创建 GitHub Release 并上传安装包。
