@@ -42,7 +42,9 @@ export function isCatering(invoiceCategory, invoiceContent) {
   if (typeof invoiceCategory === 'string' && invoiceCategory.length > 0) {
     return invoiceCategory.includes('餐饮服务');
   }
-  return typeof invoiceContent === 'string' && invoiceContent.includes('餐饮服务');
+  return typeof invoiceContent === 'string' && (
+    invoiceContent.includes('餐饮服务') || invoiceContent.split('、').some((item) => ['餐饮费', '餐费'].includes(item.trim()))
+  );
 }
 
 /**
@@ -60,6 +62,38 @@ export function monthDiff(invoiceDate, now = new Date()) {
   const invM = parseInt(m[2], 10);
   if (invM < 1 || invM > 12) return null;
   return (now.getFullYear() * 12 + (now.getMonth() + 1)) - (invY * 12 + invM);
+}
+
+export function cateringDateStatus(invoice, now = new Date()) {
+  if (!isCatering(invoice.invoiceCategory, invoice.invoiceContent)) return null;
+  const diff = monthDiff(invoice.invoiceDate, now);
+  if (diff === null) return null;
+
+  if (diff > 3) return { state: 'expired', reason: '开票日期早于本月月初往前推 3 个月' };
+
+  // 现有流程按自然月预警，未配置具体的 1 月报销截止日。
+  if (Number(invoice.invoiceDate.slice(0, 4)) < now.getFullYear()) {
+    return now.getMonth() === 0
+      ? { state: 'expiring', reason: '次年 1 月是跨年票的最后报销月' }
+      : { state: 'expired', reason: '已过次年 1 月报销期' };
+  }
+
+  return diff === 3 ? { state: 'expiring', reason: '本月是 3 个月期限内的最后报销月' } : null;
+}
+
+export function cateringTicketStatus(invoice) {
+  if (!isCatering(invoice.invoiceCategory, invoice.invoiceContent)) return null;
+  if (invoice.invoiceType === 'special') return { blocking: true, reason: '不接受餐饮专票' };
+  if (invoice.invoiceType === 'other') return { blocking: true, reason: '餐饮发票须为普票' };
+  if (invoice.issuedInHangzhou === false) return { blocking: true, reason: '开票地不在杭州市' };
+  if (invoice.invoiceType === 'ordinary' && invoice.issuedInHangzhou === true) {
+    return { blocking: false, reason: '杭州普票' };
+  }
+  return {
+    canConfirm: true,
+    blocking: invoice.hangzhouOrdinaryConfirmed !== true,
+    reason: '无法自动确认是杭州普票，请核对原件后在表格中确认',
+  };
 }
 
 /**

@@ -345,13 +345,20 @@ fn month_diff_ym(current: (i32, i32), invoice: (i32, i32)) -> i32 {
     (current.0 * 12 + current.1) - (invoice.0 * 12 + invoice.1)
 }
 
-/// 是否为高优先级（税收分类含"餐饮服务" + 月差 >= 3）
+/// 是否为高优先级（餐饮 + 月差 >= 3）
 fn is_high_priority(inv: &InvoiceInput, current_ym: Option<(i32, i32)>) -> bool {
     let is_catering = inv
         .invoice_category
         .as_deref()
+        .filter(|c| !c.is_empty())
         .map(|c| c.contains("餐饮服务"))
-        .unwrap_or_else(|| inv.invoice_content.contains("餐饮服务"));
+        .unwrap_or_else(|| {
+            inv.invoice_content.contains("餐饮服务")
+                || inv
+                    .invoice_content
+                    .split('、')
+                    .any(|item| matches!(item.trim(), "餐饮费" | "餐费"))
+        });
     if !is_catering {
         return false;
     }

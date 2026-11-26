@@ -4,6 +4,18 @@ import { useState } from 'react';
 import { InputNumber, Button, Space, Modal, Radio, message } from 'antd';
 import { CalculatorOutlined, ExportOutlined } from '@ant-design/icons';
 import api from '../lib/api';
+import { cateringTicketStatus } from '../lib/utils';
+
+function hasBlockedCateringTicket(invoices) {
+  for (const invoice of invoices) {
+    const ticket = cateringTicketStatus(invoice);
+    if (ticket?.blocking) {
+      message.warning(`${invoice.fileName}：${ticket.reason}`);
+      return true;
+    }
+  }
+  return false;
+}
 
 export default function AllocationPanel({ invoices, onAllocationComplete, onExportDone }) {
   const [targetAmount, setTargetAmount] = useState(null);
@@ -27,6 +39,7 @@ export default function AllocationPanel({ invoices, onAllocationComplete, onExpo
       message.warning('请先完成所有发票的开票内容和发票金额填写');
       return;
     }
+    if (hasBlockedCateringTicket(invoices)) return;
 
     setLoading(true);
     try {
@@ -99,14 +112,15 @@ export default function AllocationPanel({ invoices, onAllocationComplete, onExpo
 
     setTypeModalOpen(false);
 
-    const dir = await api.selectDirectory();
-    if (!dir) return;
-
     const exportInvoices = invoices.filter((inv) => inv.reimbursementAmount > 0);
     if (exportInvoices.length === 0) {
       message.warning('没有可导出的发票（所有实报金额为 0）');
       return;
     }
+    if (hasBlockedCateringTicket(exportInvoices)) return;
+
+    const dir = await api.selectDirectory();
+    if (!dir) return;
 
     const totalInvoiceAmount = exportInvoices.reduce((s, inv) => s + (inv.invoiceAmount || 0), 0);
     const totalReimbursement = exportInvoices.reduce((s, inv) => s + inv.reimbursementAmount, 0);

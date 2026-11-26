@@ -8,7 +8,7 @@ import InvoiceTable from '../components/InvoiceTable';
 import SummaryBar from '../components/SummaryBar';
 import AllocationPanel from '../components/AllocationPanel';
 import ForeignBillTab from '../components/ForeignBillTab';
-import { generateId, isCatering, monthDiff } from '../lib/utils';
+import { generateId, isCatering, cateringDateStatus, cateringTicketStatus } from '../lib/utils';
 import api from '../lib/api';
 
 const { Title } = Typography;
@@ -83,6 +83,11 @@ export default function Home() {
                 invoiceDateSource: 'ocr',
               };
             }
+            updatedInvoices[idx] = {
+              ...updatedInvoices[idx],
+              invoiceType: result.data.invoiceType ?? null,
+              issuedInHangzhou: result.data.issuedInHangzhou ?? null,
+            };
           }
           successCount++;
         } else {
@@ -131,28 +136,27 @@ export default function Home() {
       });
     }
 
-    // 检测本批次（pending 集合）中的过期餐饮发票
-    const expiredInBatch = updatedInvoices.filter((inv) => {
-      if (!pending.some((p) => p.id === inv.id)) return false;
-      if (!isCatering(inv.invoiceCategory, inv.invoiceContent)) return false;
-      if (!inv.invoiceDate) return false;
-      const diff = monthDiff(inv.invoiceDate);
-      return diff !== null && diff > 3;
+    const pendingIds = new Set(pending.map((inv) => inv.id));
+    const now = new Date();
+    const warnings = updatedInvoices.filter((inv) => pendingIds.has(inv.id)).flatMap((inv) => {
+      const date = cateringDateStatus(inv, now);
+      const ticket = cateringTicketStatus(inv);
+      const reasons = [];
+      if (date?.state === 'expired') reasons.push(`${date.reason}（${inv.invoiceDate}）`);
+      if (ticket?.blocking && !ticket.canConfirm) reasons.push(ticket.reason);
+      return reasons.length ? [{ inv, reasons }] : [];
     });
 
-    if (expiredInBatch.length > 0) {
+    if (warnings.length > 0) {
       Modal.warning({
-        title: '发现超过 3 个月的餐饮发票',
+        title: '餐饮发票核对提醒',
         width: 520,
         content: (
-          <div>
-            <p style={{ marginBottom: 8 }}>以下餐饮发票已超过 3 个月，建议删除后重开：</p>
-            <ul style={{ marginLeft: 16, maxHeight: 240, overflowY: 'auto' }}>
-              {expiredInBatch.map((inv) => (
-                <li key={inv.id}>{inv.fileName}（{inv.invoiceDate}）</li>
-              ))}
-            </ul>
-          </div>
+          <ul style={{ marginLeft: 16, maxHeight: 240, overflowY: 'auto' }}>
+            {warnings.map(({ inv, reasons }) => (
+              <li key={inv.id}>{inv.fileName}：{reasons.join('；')}</li>
+            ))}
+          </ul>
         ),
       });
     }
@@ -211,6 +215,9 @@ export default function Home() {
           reimbursementAmount: null,
           invoiceDate: null,
           invoiceDateSource: null,
+          invoiceType: null,
+          issuedInHangzhou: null,
+          hangzhouOrdinaryConfirmed: false,
         };
       });
 

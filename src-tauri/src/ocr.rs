@@ -9,34 +9,24 @@ use tokio::time::{timeout, Duration};
 const OCR_TIMEOUT_MS: u64 = 60000;
 const OCR_START_RETRIES: u32 = 3;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OcrResult {
-    #[serde(rename = "invoiceContent")]
     pub invoice_content: Option<String>,
-    #[serde(rename = "invoiceCategory")]
     pub invoice_category: Option<String>,
-    #[serde(rename = "invoiceAmount")]
     pub invoice_amount: Option<f64>,
-    #[serde(rename = "usdAmount")]
     pub usd_amount: Option<f64>,
-    #[serde(rename = "invoiceDate")]
     pub invoice_date: Option<String>,
+    pub invoice_type: Option<String>,
+    pub issued_in_hangzhou: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
 struct OcrResponse {
     ok: Option<bool>,
     status: Option<String>,
-    #[serde(rename = "invoiceContent")]
-    invoice_content: Option<String>,
-    #[serde(rename = "invoiceCategory")]
-    invoice_category: Option<String>,
-    #[serde(rename = "invoiceAmount")]
-    invoice_amount: Option<f64>,
-    #[serde(rename = "usdAmount")]
-    usd_amount: Option<f64>,
-    #[serde(rename = "invoiceDate")]
-    invoice_date: Option<String>,
+    #[serde(flatten)]
+    invoice: OcrResult,
 }
 
 struct ServiceInner {
@@ -283,21 +273,10 @@ impl OcrState {
                         let trimmed = line.trim();
                         match serde_json::from_str::<OcrResponse>(trimmed) {
                             Ok(resp) => {
-                                if resp.ok == Some(false) {
-                                    return Ok(OcrResult {
-                                        invoice_content: None,
-                                        invoice_category: None,
-                                        invoice_amount: None,
-                                        usd_amount: None,
-                                        invoice_date: None,
-                                    });
-                                }
-                                return Ok(OcrResult {
-                                    invoice_content: resp.invoice_content,
-                                    invoice_category: resp.invoice_category,
-                                    invoice_amount: resp.invoice_amount,
-                                    usd_amount: resp.usd_amount,
-                                    invoice_date: resp.invoice_date,
+                                return Ok(if resp.ok == Some(false) {
+                                    OcrResult::default()
+                                } else {
+                                    resp.invoice
                                 });
                             }
                             Err(_) => {

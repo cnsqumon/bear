@@ -1,8 +1,8 @@
 'use client';
 
-import { Table, Input, InputNumber, Button, Popconfirm, message } from 'antd';
+import { Table, Input, InputNumber, Button, Checkbox, Popconfirm, Tag, Tooltip, message } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
-import { isValidAmount, isValidDate, isCatering, monthDiff } from '../lib/utils';
+import { isValidAmount, isValidDate, cateringDateStatus, cateringTicketStatus } from '../lib/utils';
 
 export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete, selectedRowKeys, onSelectionChange }) {
   const handleFieldChange = (id, field, value) => {
@@ -83,14 +83,38 @@ export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete,
       key: 'invoiceDate',
       width: 130,
       render: (text, record) => (
-        <Input
-          value={text || ''}
-          placeholder="YYYY-MM-DD"
-          readOnly={record.invoiceDateSource === 'ocr'}
-          onChange={(e) => handleDateChange(record.id, e.target.value)}
-          onBlur={(e) => handleDateBlur(record.id, e.target.value.trim())}
-        />
+        <Tooltip title={cateringDateStatus(record)?.reason}>
+          <Input
+            value={text || ''}
+            placeholder="YYYY-MM-DD"
+            readOnly={record.invoiceDateSource === 'ocr'}
+            onChange={(e) => handleDateChange(record.id, e.target.value)}
+            onBlur={(e) => handleDateBlur(record.id, e.target.value.trim())}
+          />
+        </Tooltip>
       ),
+    },
+    {
+      title: '餐饮票种校验',
+      key: 'cateringTicket',
+      width: 150,
+      render: (_, record) => {
+        const ticket = cateringTicketStatus(record);
+        if (!ticket) return '-';
+        if (ticket.canConfirm) {
+          return (
+            <Tooltip title={ticket.reason}>
+              <Checkbox
+                checked={record.hangzhouOrdinaryConfirmed === true}
+                onChange={(e) => handleFieldChange(record.id, 'hangzhouOrdinaryConfirmed', e.target.checked)}
+              >
+                确认是杭州普票
+              </Checkbox>
+            </Tooltip>
+          );
+        }
+        return <Tag color={ticket.blocking ? 'red' : 'green'}>{ticket.reason}</Tag>;
+      },
     },
     {
       title: '发票金额',
@@ -142,16 +166,12 @@ export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete,
       dataSource={invoices}
       rowKey="id"
       pagination={false}
-      scroll={{ y: 400 }}
+      scroll={{ x: 'max-content', y: 400 }}
       size="middle"
       locale={{ emptyText: '请点击上方按钮选择发票文件' }}
       rowClassName={(record) => {
-        if (!isCatering(record.invoiceCategory, record.invoiceContent) || !record.invoiceDate) return '';
-        const diff = monthDiff(record.invoiceDate);
-        if (diff === null) return '';
-        if (diff > 3) return 'row-expired';
-        if (diff === 3) return 'row-expiring';
-        return '';
+        const date = cateringDateStatus(record);
+        return date ? `row-${date.state}` : '';
       }}
       rowSelection={selectedRowKeys !== undefined ? {
         type: 'checkbox',
