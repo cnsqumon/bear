@@ -9,7 +9,9 @@ use ocr::OcrResult;
 use zip_export::{export_zip, export_foreign_zip, ExportParams, ForeignExportParams, ExportResult};
 
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 use tauri::Manager;
+use tauri_plugin_updater::{Error as UpdaterError, Update, UpdaterExt};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct CommandResult<T: Serialize> {
@@ -226,12 +228,55 @@ async fn cmd_ocr_recognize(
     }
 }
 
+async fn find_update(app: &tauri::AppHandle) -> Result<Option<Update>, String> {
+    let updater = app
+        .updater_builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|error| match error {
+            UpdaterError::EmptyEndpoints => "当前构建未配置在线更新".into(),
+            _ => error.to_string(),
+        })?;
+    updater.check().await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn cmd_check_update(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    Ok(find_update(&app).await?.map(|update| update.version))
+}
+
+#[tauri::command]
+async fn cmd_install_update(app: tauri::AppHandle, version: String) -> Result<(), String> {
+    let lock = app.state::<tokio::sync::Mutex<()>>();
+    let _installing = lock.try_lock().map_err(|_| "更新正在进行")?;
+    let mut update = find_update(&app)
+        .await?
+        .filter(|update| update.version == version)
+        .ok_or("可用版本已变更，请重新检查更新")?;
+    update.timeout = Some(Duration::from_secs(300));
+    let bytes = update
+        .download(|_, _| {}, || {})
+        .await
+        .map_err(|error| error.to_string())?;
+
+    // Windows cannot replace the bundled OCR executable while it is running.
+    let ocr = app.state::<ocr::OcrState>();
+    ocr.stop_service().await;
+    if let Err(error) = update.install(bytes) {
+        ocr.start_service(&app).await;
+        return Err(error.to_string());
+    }
+    app.restart();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ocr::OcrState::new())
+        .manage(tokio::sync::Mutex::new(()))
         .setup(|app| {
             let state = app.state::<ocr::OcrState>();
             let app_handle = app.handle().clone();
@@ -250,6 +295,8 @@ pub fn run() {
             cmd_export_foreign_zip,
             cmd_config_load,
             cmd_config_save,
+            cmd_check_update,
+            cmd_install_update,
             cmd_delete_files,
             cmd_move_files,
             cmd_ocr_recognize,

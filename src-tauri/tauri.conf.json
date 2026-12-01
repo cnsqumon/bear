@@ -47,5 +47,9 @@
       }
     }
   },
-  "plugins": {}
+  "plugins": {
+    "updater": {
+      "pubkey": ""
+    }
+  }
 }

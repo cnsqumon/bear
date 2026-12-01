@@ -33,6 +33,8 @@ const api = {
       },
     }),
   ocrRecognize: (filePath) => invoke('cmd_ocr_recognize', { filePath }),
+  checkUpdate: () => invoke('cmd_check_update'),
+  installUpdate: (version) => invoke('cmd_install_update', { version }),
   loadConfig: () => invoke('cmd_config_load'),
   saveConfig: (config) => invoke('cmd_config_save', { config }),
   deleteFiles: (filePaths) => invoke('cmd_delete_files', { filePaths }),

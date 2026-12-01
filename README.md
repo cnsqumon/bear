@@ -87,19 +87,31 @@ npm run tauri:build
    - `mac-intel`: 仅构建 macOS Intel（x86_64）版本
    - `win`: 仅构建 Windows 版本
 
-#### 自动发布构建
-推送版本标签时自动构建并发布：
+#### 发布与在线更新
+
+首次发布前，按 [Tauri 更新签名指南](https://v2.tauri.app/plugin/updater/#signing-updates)在仓库外生成并备份一对密钥：
+
 ```bash
-git tag v2.0.0
-git push origin v2.0.0
+(umask 077; npm run tauri -- signer generate --write-keys "$HOME/.tauri/bear.key")
 ```
 
-#### 构建产物
-- **macOS Apple Silicon**: `.dmg` 安装包，构建产物名为 `bear-mac`
-- **macOS Intel**: `.dmg` 安装包，构建产物名为 `bear-mac-intel`
-- **Windows**: `.exe` 安装包
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 配置：
 
-构建完成后会自动创建 GitHub Release 并上传安装包。
+- **Variables**：`TAURI_UPDATER_PUBLIC_KEY` 填公钥文件内容。
+- **Secrets**：`TAURI_SIGNING_PRIVATE_KEY` 填私钥文件内容；若设了密码，再填 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
+
+不要提交或更换这把私钥。已安装的客户端只信任其对应的公钥。普通手动构建不需要这组配置，也不启用在线更新。
+
+推送递增的 `vX.Y.Z` 标签后，三平台构建全部成功才发 GitHub Release。例如：
+
+```bash
+git tag v2.5.0
+git push origin v2.5.0
+```
+
+Release 提供两份 macOS DMG、Windows x64 NSIS 安装包和签名更新包。`latest.json` 记录各平台的更新地址和签名，版本与标签一致。
+
+旧客户端须先手动安装第一版支持在线更新的安装包。以后在客户端点 **设置 → 检查更新 → 下载并安装**；安装前会校验签名，安装后重启。
 
 ## 项目结构
 

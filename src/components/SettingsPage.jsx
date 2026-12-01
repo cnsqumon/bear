@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Form, Input, Button, Typography, Checkbox, message, Card } from 'antd';
+import { Form, Input, Button, Typography, Checkbox, message, Card, Modal } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import api from '../lib/api';
 
@@ -17,6 +17,8 @@ export default function SettingsPage({ onBack }) {
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [pickingArchiveDir, setPickingArchiveDir] = useState(false);
+  const [updateVersion, setUpdateVersion] = useState(null);
+  const [updating, setUpdating] = useState(false);
   const deleteSourceAfterExport = Form.useWatch('deleteSourceAfterExport', form);
 
   useEffect(() => {
@@ -65,6 +67,31 @@ export default function SettingsPage({ onBack }) {
     }
   };
 
+  const handleCheckUpdate = async () => {
+    setUpdating(true);
+    try {
+      const version = await api.checkUpdate();
+      if (version) setUpdateVersion(version);
+      else message.info('当前已是最新版本');
+    } catch (error) {
+      message.error(`检查更新失败：${error}`);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    setUpdating(true);
+    try {
+      await api.installUpdate(updateVersion);
+      setUpdateVersion(null);
+    } catch (error) {
+      message.error(`更新失败：${error}`);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   return (
     <div className="min-h-screen p-6" style={{ backgroundColor: '#f5f5f5' }}>
       <div className="max-w-2xl mx-auto">
@@ -74,13 +101,33 @@ export default function SettingsPage({ onBack }) {
             icon={<ArrowLeftOutlined />}
             onClick={onBack}
             className="mr-3"
+            disabled={updating}
           >
             返回
           </Button>
           <Title level={3} style={{ margin: 0 }}>
             设置
           </Title>
+          <Button className="ml-auto" onClick={handleCheckUpdate} loading={updating}>
+            检查更新
+          </Button>
         </div>
+
+        <Modal
+          open={updateVersion !== null}
+          title={`发现新版本 v${updateVersion}`}
+          okText={updating ? '正在下载并安装' : '下载并安装'}
+          cancelText="稍后"
+          confirmLoading={updating}
+          cancelButtonProps={{ disabled: updating }}
+          closable={!updating}
+          keyboard={!updating}
+          maskClosable={false}
+          onOk={handleInstallUpdate}
+          onCancel={() => setUpdateVersion(null)}
+        >
+          更新将重启应用。请先保存设置，并处理完当前发票。
+        </Modal>
 
         <Card loading={initialLoading}>
           <Form
