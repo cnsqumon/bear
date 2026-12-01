@@ -350,15 +350,12 @@ fn is_high_priority(inv: &InvoiceInput, current_ym: Option<(i32, i32)>) -> bool 
     let is_catering = inv
         .invoice_category
         .as_deref()
-        .filter(|c| !c.is_empty())
-        .map(|c| c.contains("餐饮服务"))
-        .unwrap_or_else(|| {
-            inv.invoice_content.contains("餐饮服务")
-                || inv
-                    .invoice_content
-                    .split('、')
-                    .any(|item| matches!(item.trim(), "餐饮费" | "餐费"))
-        });
+        .is_some_and(|category| category.contains("餐饮服务"))
+        || inv.invoice_content.contains("餐饮服务")
+        || inv
+            .invoice_content
+            .split('、')
+            .any(|item| matches!(item.trim(), "餐饮费" | "餐饮餐费" | "餐费"));
     if !is_catering {
         return false;
     }
@@ -601,6 +598,15 @@ mod tests {
     fn test_is_high_priority_restaurant_expiring_exactly_3() {
         let inv = make_inv("a", 100.0, "餐饮服务、茶水", Some("2026-01-05"));
         assert!(is_high_priority(&inv, Some((2026, 4)))); // 月差 3
+    }
+
+    #[test]
+    fn test_is_high_priority_restaurant_under_general_service_category() {
+        for content in ["餐饮费", "餐饮餐费", "餐饮服务", "饮品、餐饮餐费"] {
+            let mut inv = make_inv("a", 100.0, content, Some("2026-01-05"));
+            inv.invoice_category = Some("生产生活服务".into());
+            assert!(is_high_priority(&inv, Some((2026, 4))), "{content}");
+        }
     }
 
     #[test]

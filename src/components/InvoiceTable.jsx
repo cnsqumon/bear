@@ -1,10 +1,13 @@
 'use client';
 
+import { useState } from 'react';
 import { Table, Input, InputNumber, Button, Checkbox, Popconfirm, Tag, Tooltip, message } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
-import { isValidAmount, isValidDate, cateringDateStatus, cateringTicketStatus } from '../lib/utils';
+import { isValidAmount, isValidDate, normalizeInvoiceContent, cateringDateStatus, cateringTicketStatus } from '../lib/utils';
 
 export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete, selectedRowKeys, onSelectionChange }) {
+  const [editingContentId, setEditingContentId] = useState(null);
+
   const handleFieldChange = (id, field, value) => {
     const updated = invoices.map((inv) => {
       if (inv.id === id) {
@@ -71,9 +74,13 @@ export default function InvoiceTable({ invoices, onChange, onOpenFile, onDelete,
       width: 200,
       render: (text, record) => (
         <Input
-          value={text}
+          value={editingContentId === record.id ? text : normalizeInvoiceContent(record.invoiceCategory, text)}
           placeholder="请输入开票内容"
-          onChange={(e) => handleFieldChange(record.id, 'invoiceContent', e.target.value)}
+          onBlur={() => setEditingContentId(null)}
+          onChange={(e) => {
+            setEditingContentId(record.id);
+            handleFieldChange(record.id, 'invoiceContent', e.target.value);
+          }}
         />
       ),
     },

@@ -261,15 +261,18 @@ def extract_invoice_date(page_texts):
     return None
 
 
-def _is_hangzhou(place):
-    place = re.sub(r"^浙江省?", "", place)
-    if re.match(r"^(?:杭州(?:市|$)|建德市|桐庐县|淳安县)", place):
-        return True
-    if re.match(r"^(?:北京|上海|天津|重庆|宁波|温州|嘉兴|湖州|绍兴|金华|衢州|舟山|台州|丽水)(?:市|$)", place):
-        return False
-    if re.match(r"^[\u4e00-\u9fff]{2,8}(?:省|自治区)", place) or re.fullmatch(r"[\u4e00-\u9fff]{2,5}市", place):
-        return False
-    return None
+def _extract_seller_name(text):
+    text = re.split(r"^备注(?::|$)", text, maxsplit=1, flags=re.M)[0]
+    # Some PDFs put both names on the same line, with the seller on the right.
+    seller = re.search(r"^(?:销(?:售方(?:信息)?)?|销货单位):?\n?名称:([^\n;]+)", text, re.M)
+    if not seller:
+        seller = re.search(r"^(?:(?:购(?:买方(?:信息)?)?|购货单位):?)?名称:[^\n;]*?名称:([^\n;]+)", text, re.M)
+    if not seller:
+        return None
+    return re.split(
+        r"(?:统一社会信用代码(?:/纳税人识别号)?|纳税人识别号|(?:销售方)?地址(?:、电话)?|开户行及账号|备注):",
+        seller[1], maxsplit=1,
+    )[0] or None
 
 
 def extract_invoice_identity(page_texts):
@@ -285,28 +288,12 @@ def extract_invoice_identity(page_texts):
     kind = title[1].removeprefix("增值税") if title[1] else title[2] + "发票"
     invoice_type = {"普通发票": "ordinary", "专用发票": "special"}.get(kind, "other")
 
-    # 国家税务总局 2024 年第 11 号公告：数电票号码第 3–4 位只识别省级税务局。
-    number = re.search(r"发票号码:([0-9]{20})(?![0-9])", header) if title[1] else None
-    if number and number[1][2:4] != "33":
-        return invoice_type, False
-
-    place = re.search(r"(?:^|备注:|;)(?:开票|开具)(?:地区|地点|城市|地):([^\n;,]+)", text, re.M)
-    if place:
-        in_hangzhou = _is_hangzhou(place[1])
-        if in_hangzhou is not None:
-            return invoice_type, in_hangzhou
-
-    title_place = header[:title.start()].rsplit("\n", 1)[-1]
-    in_hangzhou = _is_hangzhou(title_place)
-    if in_hangzhou is not None:
-        return invoice_type, in_hangzhou
-
-    address = re.search(r"销售方地址(?:、电话)?:([^\n;,]+)", text)
-    if not address and title[2]:
-        # 旧版票的销售方地址在价税合计下面，不取购买方的同名字段。
-        address = re.search(r"^方?地址、电话:([^\n;,]+)", text.partition("价税合计")[2], re.M)
-    # ponytail: 票面只有省份或缺少属地时交给人工核对，不从名称或购买方地址猜测。
-    return invoice_type, _is_hangzhou(address[1]) if address else None
+    parties = re.split(r"\n(?:项目名称|货物或应税劳务|服务名称|价税合计)", text, maxsplit=1)[0]
+    seller_name = _extract_seller_name(parties)
+    if not seller_name and title[2]:
+        # Some legacy VAT invoices put the seller's details below the totals.
+        seller_name = _extract_seller_name(text.partition("价税合计")[2])
+    return invoice_type, True if seller_name and "杭州" in seller_name else None
 
 
 def extract_pdf_fields(page_texts):

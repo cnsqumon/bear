@@ -31,20 +31,17 @@ export function amountToDisplay(value) {
   return str.replace(/\.?0+$/, '') || '0';
 }
 
-/**
- * 判断是否为餐饮服务发票。
- * 优先按税收分类编码（invoiceCategory）匹配；无 category 时回退到 invoiceContent。
- * @param {string|null} invoiceCategory 税收分类编码，如 "餐饮服务"
- * @param {string} [invoiceContent] 开票内容（回退用）
- * @returns {boolean}
- */
 export function isCatering(invoiceCategory, invoiceContent) {
-  if (typeof invoiceCategory === 'string' && invoiceCategory.length > 0) {
-    return invoiceCategory.includes('餐饮服务');
-  }
-  return typeof invoiceContent === 'string' && (
-    invoiceContent.includes('餐饮服务') || invoiceContent.split('、').some((item) => ['餐饮费', '餐费'].includes(item.trim()))
+  return (typeof invoiceCategory === 'string' && invoiceCategory.includes('餐饮服务')) || (
+    typeof invoiceContent === 'string' && (
+      invoiceContent.includes('餐饮服务') ||
+      invoiceContent.split('、').some((item) => ['餐饮费', '餐饮餐费', '餐费'].includes(item.trim()))
+    )
   );
+}
+
+export function normalizeInvoiceContent(invoiceCategory, invoiceContent) {
+  return isCatering(invoiceCategory, invoiceContent) ? '餐饮服务' : invoiceContent;
 }
 
 /**
@@ -85,7 +82,6 @@ export function cateringTicketStatus(invoice) {
   if (!isCatering(invoice.invoiceCategory, invoice.invoiceContent)) return null;
   if (invoice.invoiceType === 'special') return { blocking: true, reason: '不接受餐饮专票' };
   if (invoice.invoiceType === 'other') return { blocking: true, reason: '餐饮发票须为普票' };
-  if (invoice.issuedInHangzhou === false) return { blocking: true, reason: '开票地不在杭州市' };
   if (invoice.invoiceType === 'ordinary' && invoice.issuedInHangzhou === true) {
     return { blocking: false, reason: '杭州普票' };
   }
